@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 70
     outputs:
       changed: ${{ steps.version.outputs.changed }}
+      delayed: ${{ steps.version.outputs.delayed }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -69,6 +70,8 @@ jobs:
           curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/market.json" -o /tmp/etf-previous.json.part &&
             mv /tmp/etf-previous.json.part /tmp/etf-previous.json || true
       - name: Fetch confirmed sessions and recent revisions
+        id: collect
+        continue-on-error: true
         if: github.event_name != 'push' && !inputs.bootstrap_only
         run: python -u -m monitor.update
       - name: Save substantial progress for retry
@@ -81,8 +84,14 @@ jobs:
         id: version
         env:
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
+          COLLECT_OUTCOME: ${{ steps.collect.outcome }}
         run: |
-          python -m monitor.build --check --previous /tmp/etf-previous.json
+          if [ "$COLLECT_OUTCOME" = failure ] || ! python -m monitor.build --check --previous /tmp/etf-previous.json; then
+            test -s /tmp/etf-previous.json || exit 1
+            cp /tmp/etf-previous.json dist/market.json
+            python -m monitor.build --check --stale
+            printf 'delayed=true\n' >> "$GITHUB_OUTPUT"
+          fi
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/version.json" -o /tmp/etf-live.json || true
             if cmp -s /tmp/etf-live.json dist/version.json; then
@@ -116,7 +125,8 @@ jobs:
         run: |
           curl --fail --show-error --silent --retry 5 --retry-all-errors "${LIVE_URL%/}/version.json"
   record-publication:
-    needs: deploy
+    needs: [build, deploy]
+    if: needs.build.outputs.delayed != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -138,3 +148,12 @@ jobs:
           git add -- data/published.json
           git commit -m 'Record the verified ETF dashboard publication'
           git push origin HEAD:main
+  report-delayed-refresh:
+    needs: [build, deploy]
+    if: always() && needs.build.outputs.delayed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Flag source failure while preserving published data
+        run: |
+          echo "::error::The refresh failed or lost previously verified data. The last verified observations were retained."
+          exit 1

@@ -32,7 +32,7 @@ def validate(path):
 
 
 def fingerprint(data):
-    content = {k: v for k, v in data.items() if k not in {"builtAt", "checkedAt", "sources"}}
+    content = {k: v for k, v in data.items() if k not in {"builtAt", "checkedAt", "sources", "publicationStatus"}}
     content["flows"] = {code: [r[:5] for r in rows] for code, rows in data["flows"].items()}
     content["quotes"] = {code: [r[0] for r in rows] for code, rows in data["quotes"].items()}
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
@@ -73,16 +73,23 @@ def main():
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--stale", action="store_true")
     args = parser.parse_args()
     shutil.copytree(ROOT / "web", args.dist, dirs_exist_ok=True)
     if args.check:
         data = validate(args.dist / "market.json")
         if args.previous and args.previous.is_file():
             prevent_regression(validate(args.previous), data)
+        if args.stale:
+            data["publicationStatus"] = "delayed"
+            (args.dist / "market.json").write_text(
+                json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+            )
         split_for_viewer(data, args.dist)
-        (args.dist / "version.json").write_text(json.dumps({
-            "date": data["days"][data["latest"]], "fingerprint": fingerprint(data)
-        }) + "\n")
+        version = {"date": data["days"][data["latest"]], "fingerprint": fingerprint(data)}
+        if data.get("publicationStatus") == "delayed":
+            version["state"] = "delayed"
+        (args.dist / "version.json").write_text(json.dumps(version) + "\n")
         print(f"Validated static site with {len(data['days'])} trading dates")
 
 

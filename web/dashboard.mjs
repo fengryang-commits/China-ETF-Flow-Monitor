@@ -120,7 +120,8 @@ function overview() {
     tile("最大已观察净流入组", leader?.name ?? "—", leader ? signed(yi(leader.total)) + " 亿元" : "无可显示净流入", leader?.total),
     tile("已观测监测池规模 · 亿元", coveredAum.length ? format(yi(amount)) : "—", "挂牌份额 × 单位净值")
   );
-  const stale = Date.now() - Date.parse(data.checkedAt) > 90 * 3600 * 1000
+  const stale = data.publicationStatus === "delayed"
+    || Date.now() - Date.parse(data.checkedAt) > 90 * 3600 * 1000
     || Date.now() - Date.parse(data.days[data.latest]) > 5 * DAY_MS;
   const benchmarkMissing = Object.values(benchmark).some(item => item.ret == null);
   const pending = data.latest < data.latestIndex;
