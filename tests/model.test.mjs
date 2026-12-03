@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {alignedReturn, completeWindow, historyStart, periodStart, sumFlows} from "../web/model.mjs";
+import {alignedReturn, completeWindow, historyStart, periodStart, shareHistory, sumFlows} from "../web/model.mjs";
 
 const data = {
   days: ["2025-12-31", "2026-01-05", "2026-01-06"],
@@ -26,4 +26,21 @@ test("matches returns to the previous trading close", () => {
 
 test("clips month boundaries without inventing trading sessions", () => {
   assert.equal(historyStart(["2026-02-27", "2026-03-02", "2026-03-31"], 2, 1), 1);
+});
+
+test("share history aligns closes, preserves gaps and marks unit conversions", () => {
+  const fund = data.funds[0];
+  const shareSource = [0, "2026-01-07T01:00:00Z", null];
+  const input = {...data, groups: {A: "index"}, shareLevels: {"1": [1000, null, 2300]},
+    flows: {"1": [[75, 15, 0, 0, "estimated", shareSource], [null, null],
+      [null, null, 0, 0, "unverified_share_conversion", shareSource]]}};
+  const rows = shareHistory(input, fund, 0, 2);
+  assert.deepEqual(rows.map(row => row.shares), [1000, null, 2300]);
+  assert.deepEqual(rows.map(row => row.change), [15, null, null]);
+  assert.equal(rows[2].conversion, true);
+  assert.equal(rows[1].index, 102);
+  assert.ok(Math.abs(rows[1].dailyReturn - 2) < 0.000001);
+  assert.deepEqual(rows[2].shareSource, shareSource);
+  delete input.shareLevels;
+  assert.equal(shareHistory(input, fund, 0, 2).every(row => row.shares === null), true);
 });

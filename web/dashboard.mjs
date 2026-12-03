@@ -1,5 +1,5 @@
 import {DAY_MS, active, alignedReturn, completeWindow, exposure, groupFunds, historyStart,
-  periodStart, sumFlows} from "./model.mjs";
+  periodStart, shareHistory, sumFlows} from "./model.mjs";
 import {drawHistory} from "./chart.mjs";
 
 const by = id => document.getElementById(id);
@@ -19,7 +19,7 @@ const quality = {estimated: "估算", missing_input: "缺份额或净值",
 
 const exposureCache = new Map();
 let requestedExposure = 0;
-let data, end, group = "沪深300", selected = group, period = "1", range = "1";
+let data, end, group = "沪深300", selected = group, period = "1", range = "1", historyMode = "flow";
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -147,8 +147,9 @@ function renderFlows() {
   by("flow-rows").replaceChildren(...groups.map(item => {
     const row = node("div", "flow-grid flow-row" + (item.name === group ? " selected" : ""));
     const button = btn(item.name, () => {
-      group = selected = item.name;
-      by("selection").value = item.name;
+      group = item.name;
+      selected = historyMode === "shares" ? groupFunds(data, group)[0] : group;
+      by("selection").value = selected;
       renderFlows();
       renderHistory();
       by("flow-rows").querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
@@ -192,9 +193,25 @@ function renderFlows() {
 
 function renderHistory() {
   const fund = data.funds.find(item => item.code === selected);
+  const start = historyStart(data.days, end, range);
+  const label = fund ? fund.code + " " + fund.manager + " · " + fund.group : selected;
+  const truncated = start === 0 && (range === "ytd"
+    ? !completeWindow(data, start, end, range)
+    : Date.parse(data.days[end]) - Date.parse(data.days[0]) < Number(range) * 30 * DAY_MS);
+  by("history-window").textContent = label + " · " + data.days[start] + " 至 " + data.days[end]
+    + (truncated ? " · 已显示可用历史" : "");
+  const showShares = historyMode === "shares";
+  by("history-title").textContent = showShares ? "ETF 场内份额 × 指数走势" : "历史资金流 × 指数走势";
+  by("flow-legend").hidden = showShares;
+  by("share-legend").hidden = !showShares;
+  by("history-observation-sources").hidden = !showShares;
+  if (showShares) {
+    renderShareChart(fund, start);
+    return;
+  }
+
   const codes = fund ? [fund.code] : groupFunds(data, selected);
   const indexId = data.groups[fund?.group ?? selected];
-  const start = historyStart(data.days, end, range);
   const baseline = data.quotes[indexId].slice(start, end + 1).find(row => row[0] != null)?.[0];
   let total = 0, observed = 0, expected = 0;
   const series = data.days.slice(start, end + 1).map((day, offset) => {
@@ -207,12 +224,6 @@ function renderHistory() {
     return {day, daily: {...daily, value: daily.total}, cumulative: daily.count ? total : null,
       index: baseline > 0 && close > 0 ? 100 * close / baseline : null};
   });
-  const label = fund ? fund.code + " " + fund.manager : selected;
-  const truncated = start === 0 && (range === "ytd"
-    ? !completeWindow(data, start, end, range)
-    : Date.parse(data.days[end]) - Date.parse(data.days[0]) < Number(range) * 30 * DAY_MS);
-  by("history-window").textContent = label + " · " + series[0].day + " 至 " + series.at(-1).day
-    + (truncated ? " · 已显示可用历史" : "");
   by("history-coverage").textContent = "覆盖 " + observed + " / " + expected
     + " 基金-交易日。累计线仅叠加已观测申赎，缺失交易日断开；浅色柱表示部分覆盖。指数按区间首个可用收盘重设为 100。";
   drawHistory(by("history-chart"), series, row => {
@@ -220,6 +231,26 @@ function renderHistory() {
       + signed(yi(row.cumulative)) + " · 指数 " + format(row.index) + " · 覆盖 "
       + row.daily.count + "/" + row.daily.expected;
   });
+}
+
+function renderShareChart(fund, start) {
+  const series = shareHistory(data, fund, start, end);
+  const observed = series.filter(row => row.shares != null).length;
+  const expected = series.filter(row => active(fund, row.day)).length;
+  by("history-coverage").textContent = "份额覆盖 " + observed + " / " + expected
+    + " 个交易日。场内总份额包含所有持有人。二级市场成交可转移持有人，持有人身份以基金定期报告等公开披露为准。已标记的份额折算及缺失日期断线显示。";
+  drawHistory(by("history-chart"), series, row => {
+    const shares = row.shares == null ? "—" : format(yi(row.shares)) + " 亿份";
+    const change = row.change == null ? "—" : signed(row.change / 1e4, " 万份");
+    const close = row.close == null ? "—" : format(row.close) + " 点";
+    by("history-tip").textContent = row.day + " · 场内总份额 " + shares
+      + " · 日变动 " + change + (row.conversion ? "（份额折算）" : "")
+      + " · " + fund.group + " " + close + "（" + signed(row.dailyReturn, "%") + "）";
+    const sources = [];
+    if (row.shareSource) sources.push(link("当日份额来源", data.sources[row.shareSource[0]]));
+    if (row.indexSource) sources.push(link("当日指数来源", data.sources[row.indexSource[0]]));
+    by("history-observation-sources").replaceChildren(...sources);
+  }, {showShares: true});
 }
 
 async function getExposure(day) {
@@ -375,10 +406,13 @@ async function start() {
       end = Number(event.target.value);
       render();
     });
+    const indexOptions = node("optgroup");
+    indexOptions.label = "指数分组";
     for (const name of Object.keys(data.groups)) {
-      by("selection").add(new Option(name, name));
+      indexOptions.append(new Option(name, name));
       by("exposure-scope").add(new Option(name, name));
     }
+    by("selection").append(indexOptions);
     const funds = node("optgroup");
     funds.label = "单只 ETF";
     for (const fund of data.funds) funds.append(new Option(fund.code + " · " + fund.manager, fund.code));
@@ -395,6 +429,16 @@ async function start() {
     by("download").addEventListener("click", downloadCsv);
     segments("period", periodLabels, period, key => { period = key; renderFlows(); renderExposure(); });
     segments("range", historyLabels, range, key => { range = key; renderHistory(); });
+    segments("history-mode", {flow: "净申赎", shares: "场内份额"}, historyMode, key => {
+      historyMode = key;
+      indexOptions.disabled = key === "shares";
+      const constituents = groupFunds(data, selected);
+      if (key === "shares" && constituents.length) {
+        selected = constituents[0];
+        by("selection").value = selected;
+      }
+      renderHistory();
+    });
     by("market-links").append(link("上海证券交易所", "https://www.sse.com.cn/"),
       link("深圳证券交易所", "https://www.szse.cn/"), link("中证指数", "https://www.csindex.com.cn/"),
       link("天天基金", "https://fund.eastmoney.com/"), link("国证指数", "https://www.cnindex.com.cn/"),

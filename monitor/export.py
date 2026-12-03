@@ -70,6 +70,7 @@ def convert(db, funds, start, end):
         return [sources[url], row["retrieved_at"], row["published_at"]]
 
     flows = {fund["code"]: [] for fund in funds}
+    share_levels = {code: [] for code in flows}
     quotes = {code: [] for code in INDEXES.values()}
     for i, day in enumerate(days, first):
         previous = all_days[i - 1]
@@ -78,10 +79,14 @@ def convert(db, funds, start, end):
             shares, nav = records["shares"], records["nav"]
             current_shares, previous_shares = shares.get((day, code)), shares.get((previous, code))
             current_nav, previous_nav = nav.get((day, code)), nav.get((previous, code))
+            current_member = active(fund, day)
+            share_levels[code].append(
+                current_shares["units"] if current_member and current_shares else None
+            )
             metrics = (
                 estimate(current_shares, previous_shares, current_nav, previous_nav,
                          fund.get("share_conversions", {}).get(day))
-                if active(fund, day) and active(fund, previous)
+                if current_member and active(fund, previous)
                 else [None, None, None, None, "outside_membership"]
             )
             flows[code].append(metrics + [provenance(row) for row in
@@ -115,7 +120,7 @@ def convert(db, funds, start, end):
         "schema": 1, "builtAt": utc_now(), "checkedAt": latest_audit, "latest": latest,
         "latestIndex": len(days) - 1, "days": days, "previousDate": all_days[first - 1],
         "funds": funds, "groups": GROUPS, "indexes": INDEXES, "sources": list(sources),
-        "flows": flows, "quotes": quotes, "baseline": baselines,
+        "flows": flows, "shareLevels": share_levels, "quotes": quotes, "baseline": baselines,
         "exposure": calculate(days, flows, funds, weights, GROUPS),
         "denominators": {}, "method": FLOW_METHOD, "coverage": dict(coverage),
     }

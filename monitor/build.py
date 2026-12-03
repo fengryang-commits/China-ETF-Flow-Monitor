@@ -25,6 +25,16 @@ def validate(path):
     for dataset in (data["flows"], data["quotes"]):
         if any(len(series) != len(days) for series in dataset.values()):
             raise ValueError("dataset not aligned to the trading calendar")
+    if "shareLevels" in data:
+        levels = data["shareLevels"]
+        if set(levels) != codes or any(len(series) != len(days) for series in levels.values()):
+            raise ValueError("ETF share levels not aligned to the trading calendar")
+        for code, series in levels.items():
+            for i, value in enumerate(series):
+                if value is not None and (
+                    type(value) is not int or value <= 0 or not data["flows"][code][i][5]
+                ):
+                    raise ValueError("invalid ETF share observation or missing source")
     for periods in data["exposure"]["ranks"].values():
         if any(len(series) != len(days) for series in periods.values()):
             raise ValueError("exposure series not aligned to trading calendar")
@@ -49,6 +59,10 @@ def prevent_regression(previous, current):
             new = current["flows"][code][i]
             if old is not None and new[0] is None and new[4] == "missing_input":
                 raise ValueError(f"refusing to lose published history for {code} on {day}")
+            if ("shareLevels" in previous and j is not None
+                    and previous["shareLevels"][code][j] is not None
+                    and ("shareLevels" not in current or current["shareLevels"][code][i] is None)):
+                raise ValueError(f"refusing to lose published share levels for {code} on {day}")
 
 
 def split_for_viewer(data, dist):

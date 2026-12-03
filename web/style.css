@@ -63,6 +63,8 @@ h3{font-size:1.04rem}
 .chart-label{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem 1rem;color:var(--muted);font-size:.875rem}
 .key{display:inline-block;width:.89rem;height:.62rem;margin-right:.38rem;border-radius:2px}
 .key.line{height:.19rem;vertical-align:middle;background:var(--accent)}
+.key.index{height:.19rem;vertical-align:middle;background:#234e68}
+#history-observation-sources{margin-top:.35rem}
 .chart{width:100%;touch-action:pan-y}
 .chart svg{display:block;width:100%;overflow:visible}
 .chart text{font:12px system-ui,sans-serif;fill:var(--muted)}

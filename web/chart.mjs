@@ -19,29 +19,33 @@ function scale(points, top, bottom, includeZero = true) {
   return {min, max, y: value => bottom - (value - min) * (bottom - top) / (max - min)};
 }
 
-function pathFor(points, x, y) {
+function pathFor(points, x, y, breaks) {
   let last = false;
   return points.map((value, i) => {
     if (value == null) {
       last = false;
       return "";
     }
-    const token = (last ? "L" : "M") + x(i) + " " + y(value);
+    const token = (last && !breaks?.[i] ? "L" : "M") + x(i) + " " + y(value);
     last = true;
     return token;
   }).join(" ");
 }
 
-export function drawHistory(host, series, onInspect) {
+export function drawHistory(host, series, onInspect, {showShares = false} = {}) {
   const width = Math.max(246, host.clientWidth);
   const left = 44, right = width - 34;
   const unit = (right - left) / Math.max(series.length, 1);
   const x = i => left + unit * (i + .5);
-  const bar = series.map(row => row.daily.value == null ? null : row.daily.value / 1e8);
-  const aggregate = series.map(row => row.cumulative == null ? null : row.cumulative / 1e8);
+  const bar = showShares ? [] : series.map(row => row.daily.value == null ? null : row.daily.value / 1e8);
+  const mainLine = series.map(row => {
+    const value = showShares ? row.shares : row.cumulative;
+    return value == null ? null : value / 1e8;
+  });
+  const breaks = showShares ? series.map(row => row.conversion) : undefined;
   const index = series.map(row => row.index);
   const flowScale = scale(bar, 15, 146);
-  const cumulativeScale = scale(aggregate, 15, 146);
+  const mainScale = scale(mainLine, 15, 146, !showShares);
   const indexScale = scale(index, 179, 263, false);
   const svg = svgNode("svg", {viewBox: "0 0 " + width + " 294", height: 294, "aria-hidden": "true"});
   const line = (x1, y1, x2, y2, stroke, extra = {}) =>
@@ -57,11 +61,16 @@ export function drawHistory(host, series, onInspect) {
         {"text-anchor": showRight ? "start" : "end", style: showRight ? "fill:" + palette.line : ""});
     }
   };
-  axis(flowScale, false);
-  axis(cumulativeScale, true);
-  axis(indexScale, false);
+  if (showShares) {
+    if (mainLine.some(value => value != null)) axis(mainScale, false);
+    else label(left, 80, "该区间无场内份额观测");
+  } else {
+    axis(flowScale, false);
+    axis(mainScale, true);
+    line(left, flowScale.y(0), right, flowScale.y(0), palette.axis);
+  }
+  if (index.some(value => value != null)) axis(indexScale, false);
   label(left, 169, "跟踪指数 · 基准 100");
-  line(left, flowScale.y(0), right, flowScale.y(0), palette.axis);
   for (let i = 0; i < bar.length; i++) {
     const value = bar[i];
     if (value == null || value === 0) continue;
@@ -71,12 +80,17 @@ export function drawHistory(host, series, onInspect) {
       fill: value > 0 ? palette.gain : palette.loss,
       opacity: series[i].daily.count === series[i].daily.expected ? .84 : .35}));
   }
-  for (const [points, transform, stroke] of [[aggregate, cumulativeScale, palette.line],
+  for (const [points, transform, stroke, gaps] of [[mainLine, mainScale, palette.line, breaks],
     [index, indexScale, "#234e68"]]) {
-    svg.append(svgNode("path", {d: pathFor(points, x, transform.y), fill: "none", stroke, "stroke-width": 2}));
-    if (series.length === 1 && points[0] != null) {
-      svg.append(svgNode("circle", {cx: x(0), cy: transform.y(points[0]), r: 3, fill: stroke}));
-    }
+    svg.append(svgNode("path", {d: pathFor(points, x, transform.y, gaps), fill: "none", stroke, "stroke-width": 2}));
+    points.forEach((value, i) => {
+      if (value == null) return;
+      const joinsPrevious = points[i - 1] != null && !gaps?.[i];
+      const joinsNext = points[i + 1] != null && !gaps?.[i + 1];
+      if (!joinsPrevious && !joinsNext) {
+        svg.append(svgNode("circle", {cx: x(i), cy: transform.y(value), r: 3, fill: stroke}));
+      }
+    });
   }
   const ticks = Math.min(series.length, width < 500 ? 3 : 5);
   for (let j = 0; j < ticks; j++) {
@@ -86,17 +100,21 @@ export function drawHistory(host, series, onInspect) {
   }
   const marker = svgNode("line", {y1: 15, y2: 263, stroke: palette.axis, "stroke-dasharray": "4 3"});
   svg.append(marker);
-  let selected = series.length - 1;
+  let selected;
   const inspect = i => {
-    selected = Math.max(0, Math.min(series.length - 1, i));
+    const point = Math.max(0, Math.min(series.length - 1, i));
+    if (point === selected) return;
+    selected = point;
     marker.setAttribute("x1", x(selected));
     marker.setAttribute("x2", x(selected));
     onInspect(series[selected]);
   };
-  svg.addEventListener("pointermove", event => {
+  const inspectPointer = event => {
     const bounds = svg.getBoundingClientRect();
     inspect(Math.floor(((event.clientX - bounds.left) * width / bounds.width - left) / unit));
-  });
+  };
+  svg.addEventListener("pointermove", inspectPointer);
+  svg.addEventListener("pointerdown", inspectPointer);
   host.onkeydown = event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -104,5 +122,5 @@ export function drawHistory(host, series, onInspect) {
     inspect(targets[event.key]);
   };
   host.replaceChildren(svg);
-  inspect(selected);
+  inspect(series.length - 1);
 }

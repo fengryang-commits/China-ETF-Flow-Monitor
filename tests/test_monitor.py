@@ -4,7 +4,7 @@ from pathlib import Path
 
 from monitor import database
 from monitor.exposure import calculate
-from monitor.export import estimate
+from monitor.export import convert, estimate
 from monitor.sources import normalize_shares
 from monitor.update import universe
 
@@ -55,6 +55,21 @@ class ObservationsTest(unittest.TestCase):
         self.assertEqual(len({fund["group"] for fund in funds}), 8)
         self.assertEqual(next(fund for fund in funds if fund["code"] == "563360")["listed_on"],
                          "2024-10-15")
+
+    def test_export_preserves_observed_share_levels_without_nav(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = database.connect(Path(folder) / "test.sqlite")
+            days = ["2026-02-02", "2026-02-03", "2026-02-04"]
+            source = "https://example.com"
+            database.store(db, "quotes", [(day, "000300", 100, source, "ts") for day in days])
+            database.store(db, "shares", [(day, "510300", 100, source, "ts") for day in days])
+            database.store(db, "nav", [(day, "510300", 1.0, "", source, "ts") for day in days[:2]])
+            fund = next(fund for fund in universe() if fund["code"] == "510300")
+            output = convert(db, [fund], days[0], days[-1])
+            self.assertEqual(output["shareLevels"]["510300"], [100, 100])
+            self.assertIsNone(output["flows"]["510300"][1][0])
+            self.assertEqual(output["sources"][output["flows"]["510300"][1][5][0]], source)
+            db.close()
 
 
 class ExposureTest(unittest.TestCase):

@@ -46,12 +46,14 @@
       <section class="panel" id="history" aria-labelledby="history-title">
         <div class="panel-top">
           <div><h2 id="history-title">历史资金流 × 指数走势</h2><p id="history-window" class="subtle"></p></div>
-          <div class="controls"><select id="selection" aria-label="选择指数分组或 ETF"></select><div id="range" class="segments" aria-label="历史图表区间"></div></div>
+          <div class="controls"><div id="history-mode" class="segments" role="group" aria-label="历史图表指标"></div><select id="selection" aria-label="选择指数分组或 ETF"></select><div id="range" class="segments" aria-label="历史图表区间"></div></div>
         </div>
-        <div class="chart-label"><span><i class="key positive"></i>日度净申赎</span><span><i class="key line"></i>区间累计净申赎</span><span class="subtle">亿元</span></div>
+        <div id="flow-legend" class="chart-label"><span><i class="key positive"></i>日度净申赎</span><span><i class="key line"></i>区间累计净申赎</span><span class="subtle">亿元</span></div>
+        <div id="share-legend" class="chart-label" hidden><span><i class="key line"></i>上图 · 场内总份额（亿份）</span><span><i class="key index"></i>下图 · 跟踪指数（基准 100）</span></div>
         <p id="history-tip" class="chart-tip" aria-live="off"></p>
         <div id="history-chart" class="chart" tabindex="0" aria-label="历史日期图，按左右方向键查看数据"></div>
         <p id="history-coverage" class="subtle note"></p>
+        <p id="history-observation-sources" class="source-links" hidden></p>
       </section>
       <section class="panel" id="exposure" aria-labelledby="exposure-title">
         <div class="panel-top">

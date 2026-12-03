@@ -44,17 +44,10 @@ jobs:
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v5
-      - name: Restore observations
-        if: github.event_name != 'push' && !inputs.bootstrap_only
-        id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: state/observations.sqlite
-          key: etf-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: etf-db-v1-
       - name: Build website
         run: python -m monitor.build
       - name: Load existing verified snapshot
+        id: existing
         if: github.event_name == 'push' || inputs.bootstrap_only
         env:
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
@@ -62,20 +55,35 @@ jobs:
           if ! curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/market.json" -o dist/market.json; then
             gzip -dc data/initial-market.json.gz > dist/market.json
           fi
+          if [ "$GITHUB_EVENT_NAME" = push ] &&
+             python -c 'import json,sys; sys.exit("shareLevels" in json.load(open("dist/market.json")))'; then
+            printf 'needs_share_refresh=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore observations
+        if: (github.event_name != 'push' && !inputs.bootstrap_only) || steps.existing.outputs.needs_share_refresh == 'true'
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: state/observations.sqlite
+          key: etf-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: etf-db-v1-
       - name: Read the current publication before refreshing
-        if: github.event_name != 'push' && !inputs.bootstrap_only
+        if: steps.cache.outcome == 'success'
         env:
           PAGES_URL: ${{ steps.pages.outputs.base_url }}
         run: |
-          curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/market.json" -o /tmp/etf-previous.json.part &&
-            mv /tmp/etf-previous.json.part /tmp/etf-previous.json || true
+          if [ -s dist/market.json ]; then
+            cp dist/market.json /tmp/etf-previous.json
+          elif curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/market.json" -o /tmp/etf-previous.json.part; then
+            mv /tmp/etf-previous.json.part /tmp/etf-previous.json
+          fi
       - name: Fetch confirmed sessions and recent revisions
         id: collect
         continue-on-error: true
-        if: github.event_name != 'push' && !inputs.bootstrap_only
+        if: steps.cache.outcome == 'success'
         run: python -u -m monitor.update
       - name: Save substantial progress for retry
-        if: always() && github.event_name != 'push' && !inputs.bootstrap_only && hashFiles('state/observations.sqlite') != ''
+        if: always() && steps.cache.outcome == 'success' && hashFiles('state/observations.sqlite') != ''
         uses: actions/cache/save@v4
         with:
           path: state/observations.sqlite

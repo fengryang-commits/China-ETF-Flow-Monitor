@@ -48,6 +48,27 @@ export function alignedReturn(data, code, from, to) {
   return start > 0 && end > 0 ? (end / start - 1) * 100 : null;
 }
 
+export function shareHistory(data, fund, start, end) {
+  const indexCode = data.groups[fund.group];
+  const quotes = data.quotes[indexCode];
+  const baseline = quotes.slice(start, end + 1).find(row => row[0] != null)?.[0];
+  const levels = data.shareLevels?.[fund.code];
+  return data.days.slice(start, end + 1).map((day, offset) => {
+    const i = start + offset;
+    const flow = data.flows[fund.code][i];
+    const shares = levels?.[i] ?? null;
+    const [close, indexSource] = quotes[i];
+    const conversion = Boolean(fund.share_conversions?.[day])
+      || ["confirmed_split_adjusted", "unverified_share_conversion"].includes(flow[4]);
+    return {day, shares, close, conversion,
+      change: shares == null ? null : (flow[1] ?? null),
+      index: baseline > 0 && close > 0 ? 100 * close / baseline : null,
+      dailyReturn: alignedReturn(data, indexCode, i, i),
+      shareSource: shares == null ? null : flow[5],
+      indexSource: close == null ? null : indexSource};
+  });
+}
+
 export function completeWindow(data, from, to, period) {
   if (period !== "ytd") return to - from + 1 >= Number(period);
   const prior = data.days[from - 1] ?? data.previousDate;
