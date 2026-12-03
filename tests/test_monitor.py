@@ -1,0 +1,72 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from monitor import database
+from monitor.exposure import calculate
+from monitor.export import estimate
+from monitor.sources import normalize_shares
+from monitor.update import universe
+
+
+class ObservationsTest(unittest.TestCase):
+    def test_share_units_and_missing(self):
+        source = "https://example.com/research"
+        day = "2026-10-15"
+        row = {"date": day, "code": " 159919 ", "size": "2,345.67"}
+        actual = normalize_shares([row], ("date", "code", "size"), source, "ts",
+                                  day, day, {"159919"})
+        self.assertEqual(actual, [(day, "159919", 23_456_700, source, "ts")])
+        row["size"] = "-"
+        self.assertEqual(normalize_shares([row], ("date", "code", "size"), source, "ts",
+                                         day, day, {"159919"}), [])
+
+    def test_adjacent_nav_for_unchanged_and_changed_shares(self):
+        close = {"nav": 4.40, "event": ""}
+        prev = {"nav": 4.34, "event": ""}
+        shares = {"units": 100_000}
+        self.assertEqual(estimate(shares, shares, close, prev)[0], 0)
+        result = estimate({"units": 110_000}, shares, close, prev)
+        self.assertEqual(result[:4], [43_400, 10_000, 434_000, 484_000])
+        self.assertIsNone(estimate(shares, None, close, prev)[0])
+        self.assertIsNone(estimate(shares, shares, None, prev)[0])
+
+    def test_share_conversion_is_blocked_or_adjusted(self):
+        close = {"nav": 2.1, "event": "份额折算"}
+        prev = {"nav": 4.0, "event": ""}
+        post, prior = {"units": 210_000}, {"units": 100_000}
+        self.assertEqual(estimate(post, prior, close, prev)[4], "unverified_share_conversion")
+        self.assertEqual(estimate(post, prior, close, prev, 2)[:2], [20_000, 10_000])
+        self.assertIsNone(estimate(post, prior, close, prev, -2)[0])
+
+    def test_revision_and_idempotency(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = database.connect(Path(folder) / "test.sqlite")
+            original = ("2026-02-03", "510300", 20, "https://example.com", "ts")
+            revised = (*original[:2], 25, original[3], "later")
+            database.store(db, "shares", [original, original, revised, revised])
+            self.assertEqual(db.execute("SELECT units FROM shares").fetchone()[0], 25)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM revisions").fetchone()[0], 1)
+            db.close()
+
+    def test_fixed_universe_and_listing_dates(self):
+        funds = universe()
+        self.assertEqual(len({fund["code"] for fund in funds}), 14)
+        self.assertEqual(len({fund["group"] for fund in funds}), 8)
+        self.assertEqual(next(fund for fund in funds if fund["code"] == "563360")["listed_on"],
+                         "2024-10-15")
+
+
+class ExposureTest(unittest.TestCase):
+    def test_published_after_date_and_overlapping_stocks(self):
+        days = ["2026-02-02", "2026-02-03", "2026-02-04"]
+        funds = [{"code": code, "group": "group"} for code in ("A", "B")]
+        flows = {"A": [[100], [100], [100]], "B": [[-20], [-20], [-20]]}
+        report = {"asOf": "2025-12-31", "published": "2026-02-02", "source": "source",
+                  "disclosure": "filing", "rows": [["000001.SZ", "Stock", 0.5]]}
+        weights = {code: {"stocks": [report]} for code in flows}
+        result = calculate(days, flows, funds, weights, ["group"])["ranks"]["all"]
+        self.assertEqual(result["1"][0][1][:6], [[], [], 0, 80, 0, 2])
+        self.assertEqual(result["1"][1][1][:6], [[["000001.SZ", "Stock", 40]], [], 0.5, 40, 2, 2])
+        self.assertEqual(result["ytd"][2][1][0][0][2], 80)
+        self.assertEqual(result["ytd"][2][1][3], 160)

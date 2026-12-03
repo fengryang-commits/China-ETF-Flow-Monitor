@@ -1,0 +1,90 @@
+"""Prepare a portable static site, and optionally check an existing snapshot."""
+
+import argparse
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+from .update import ROOT, universe
+
+
+def validate(path):
+    data = json.loads(Path(path).read_text())
+    days = data["days"]
+    funds = universe()
+    codes = {fund["code"] for fund in funds}
+    if (data["schema"] != 1 or set(data["flows"]) != codes or len(data["groups"]) != 8
+            or days != sorted(set(days)) or not days):
+        raise ValueError("dashboard snapshot does not match the fixed universe and calendar")
+    latest = data["latest"]
+    if latest < 0 or latest >= len(days):
+        raise ValueError("missing latest verified flow date")
+    if not any(series[latest][0] is not None for series in data["flows"].values()):
+        raise ValueError("no actual observations on the displayed date")
+    for dataset in (data["flows"], data["quotes"]):
+        if any(len(series) != len(days) for series in dataset.values()):
+            raise ValueError("dataset not aligned to the trading calendar")
+    for periods in data["exposure"]["ranks"].values():
+        if any(len(series) != len(days) for series in periods.values()):
+            raise ValueError("exposure series not aligned to trading calendar")
+    return data
+
+
+def fingerprint(data):
+    content = {k: v for k, v in data.items() if k not in {"builtAt", "checkedAt", "sources"}}
+    content["flows"] = {code: [r[:5] for r in rows] for code, rows in data["flows"].items()}
+    content["quotes"] = {code: [r[0] for r in rows] for code, rows in data["quotes"].items()}
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+
+
+def prevent_regression(previous, current):
+    if current["days"][current["latest"]] < previous["days"][previous["latest"]]:
+        raise ValueError("refusing to replace a later verified trading date")
+    previous_indexes = {day: i for i, day in enumerate(previous["days"])}
+    for code, rows in previous["flows"].items():
+        for i, day in enumerate(current["days"]):
+            j = previous_indexes.get(day)
+            old = rows[j][0] if j is not None else None
+            new = current["flows"][code][i]
+            if old is not None and new[0] is None and new[4] == "missing_input":
+                raise ValueError(f"refusing to lose published history for {code} on {day}")
+
+
+def split_for_viewer(data, dist):
+    metadata = data.copy()
+    exposure = metadata.pop("exposure")
+    metadata["exposureDisclosures"] = exposure["disclosures"]
+    (dist / "dashboard.json").write_text(
+        json.dumps(metadata, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+    )
+    output = dist / "exposure"
+    output.mkdir(exist_ok=True)
+    for i, day in enumerate(data["days"]):
+        ranks = {scope: {period: series[i] for period, series in periods.items()}
+                 for scope, periods in exposure["ranks"].items()}
+        (output / f"{day}.json").write_text(
+            json.dumps(ranks, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dist", type=Path, default=ROOT / "dist")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--previous", type=Path)
+    args = parser.parse_args()
+    shutil.copytree(ROOT / "web", args.dist, dirs_exist_ok=True)
+    if args.check:
+        data = validate(args.dist / "market.json")
+        if args.previous and args.previous.is_file():
+            prevent_regression(validate(args.previous), data)
+        split_for_viewer(data, args.dist)
+        (args.dist / "version.json").write_text(json.dumps({
+            "date": data["days"][data["latest"]], "fingerprint": fingerprint(data)
+        }) + "\n")
+        print(f"Validated static site with {len(data['days'])} trading dates")
+
+
+if __name__ == "__main__":
+    main()

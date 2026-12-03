@@ -1,0 +1,414 @@
+import {DAY_MS, active, alignedReturn, completeWindow, exposure, groupFunds, historyStart,
+  periodStart, sumFlows} from "./model.mjs";
+import {drawHistory} from "./chart.mjs";
+
+const by = id => document.getElementById(id);
+const number = new Intl.NumberFormat("zh-CN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const clock = new Intl.DateTimeFormat("zh-CN", {timeZone: "Asia/Shanghai", year: "numeric",
+  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+const format = value => value == null ? "—" : number.format(Math.abs(value) < .005 ? 0 : value);
+const signed = (value, suffix = "") => value == null ? "—" : (value >= .005 ? "+" : "") + format(value) + suffix;
+const yi = value => value == null ? null : value / 1e8;
+const signClass = value => value > 0 ? "positive" : value < 0 ? "negative" : "";
+const periodLabels = {"1": "单日", "5": "近 5 日", "20": "近 20 日", ytd: "年初至今"};
+const historyLabels = {"1": "1 个月", "3": "3 个月", "6": "6 个月", "12": "1 年", ytd: "年初至今"};
+const stamp = value => value ? clock.format(Date.parse(value)) : "未披露";
+const quality = {estimated: "估算", missing_input: "缺份额或净值",
+  outside_membership: "未上市或未纳入", unverified_share_conversion: "份额折算待核",
+  confirmed_split_adjusted: "已按折算调整"};
+
+const exposureCache = new Map();
+let requestedExposure = 0;
+let data, end, group = "沪深300", selected = group, period = "1", range = "1";
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text != null) element.textContent = text;
+  return element;
+}
+
+function link(text, href) {
+  const a = node("a", "", text);
+  if (/^https:\/\//.test(href ?? "")) a.href = href;
+  a.target = "_blank";
+  a.rel = "noreferrer noopener";
+  return a;
+}
+
+function btn(text, cb, className, pressed) {
+  const button = node("button", className, text);
+  button.type = "button";
+  if (pressed != null) button.setAttribute("aria-pressed", String(pressed));
+  button.addEventListener("click", cb);
+  return button;
+}
+
+function segments(id, labels, initial, cb) {
+  const host = by(id);
+  for (const [key, label] of Object.entries(labels)) {
+    host.append(btn(label, event => {
+      for (const button of host.querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button === event.currentTarget));
+      }
+      cb(key);
+    }, "", key === initial));
+  }
+}
+
+function tile(label, value, detail, polarity = null, lead = false) {
+  const element = node("article", "metric" + (lead ? " lead" : ""));
+  element.append(node("span", "label", label), node("strong", signClass(polarity), value),
+    node("small", "", detail));
+  return element;
+}
+
+function decideCoverage(entry) {
+  if (!entry.count) return "待披露";
+  return entry.count === entry.expected ? "已覆盖" : "部分覆盖";
+}
+
+function bar(value, max) {
+  const track = node("div", "bar-track");
+  track.setAttribute("aria-hidden", "true");
+  if (value != null && value !== 0 && max > 0) {
+    const fill = node("span", "bar-fill " + signClass(value));
+    const width = Math.min(50, Math.abs(value) / max * 50);
+    fill.style.width = width + "%";
+    fill.style.left = (value > 0 ? 50 : 50 - width) + "%";
+    track.append(fill);
+  }
+  return track;
+}
+
+function periodStats(codes, start, selectedPeriod) {
+  const stats = sumFlows(data, codes, start, end);
+  if (!completeWindow(data, start, end, selectedPeriod)) return {...stats, truncated: true};
+  return stats;
+}
+
+function selectFund(code) {
+  selected = code;
+  by("selection").value = code;
+  renderHistory();
+  by("history").scrollIntoView({block: "start"});
+}
+
+function overview() {
+  const day = data.days[end];
+  const pool = data.funds.filter(fund => active(fund, day)).map(fund => fund.code);
+  const metrics = sumFlows(data, pool, end, end);
+  const coveredAum = pool.map(code => data.flows[code][end][3]).filter(value => value != null);
+  const benchmark = Object.fromEntries(["上证综指", "深证成指", "创业板指"].map(name => {
+    const id = data.indexes[name];
+    return [name, {close: data.quotes[id][end][0], ret: alignedReturn(data, id, end, end)}];
+  }));
+  const positive = Object.keys(data.groups).map(name => ({name, ...sumFlows(data, groupFunds(data, name), end, end)}))
+    .filter(item => item.total > 0).sort((a, b) => b.total - a.total);
+  const leader = positive[0];
+  const amount = coveredAum.reduce((sum, value) => sum + value, 0);
+  const denominator = data.denominators?.[day]?.pool;
+  const marketCoverage = denominator > 0 && coveredAum.length === pool.length ? 100 * amount / denominator : null;
+  by("metrics").replaceChildren(
+    tile("监测池净申赎 · 亿元", signed(yi(metrics.total)), decideCoverage(metrics) + " · " +
+      metrics.count + " / " + metrics.expected + " 只", metrics.total, true),
+    tile("基金数据覆盖", metrics.count + " / " + pool.length, "可估算规模 " + coveredAum.length + " / " + pool.length + " 只"),
+    tile("上证综指 · 点", format(benchmark["上证综指"].close), "涨跌 " + signed(benchmark["上证综指"].ret, "%")),
+    tile("宽基市场规模覆盖", marketCoverage == null ? "—" : format(marketCoverage) + "%",
+      marketCoverage == null ? "同日市场分母未核实" : "已核验同口径分母"),
+    tile("深证成指", signed(benchmark["深证成指"].ret, "%"), format(benchmark["深证成指"].close) + " 点", benchmark["深证成指"].ret),
+    tile("创业板指", signed(benchmark["创业板指"].ret, "%"), format(benchmark["创业板指"].close) + " 点", benchmark["创业板指"].ret),
+    tile("最大已观察净流入组", leader?.name ?? "—", leader ? signed(yi(leader.total)) + " 亿元" : "无可显示净流入", leader?.total),
+    tile("已观测监测池规模 · 亿元", coveredAum.length ? format(yi(amount)) : "—", "挂牌份额 × 单位净值")
+  );
+  const stale = Date.now() - Date.parse(data.checkedAt) > 90 * 3600 * 1000
+    || Date.now() - Date.parse(data.days[data.latest]) > 5 * DAY_MS;
+  const benchmarkMissing = Object.values(benchmark).some(item => item.ret == null);
+  const pending = data.latest < data.latestIndex;
+  const partial = metrics.count < metrics.expected || benchmarkMissing;
+  const status = by("status");
+  status.textContent = stale ? "更新延迟 · 显示上次数据" : pending ? "最新交易日份额待核" :
+    partial ? "来源部分覆盖" : "来源已更新";
+  status.classList.toggle("warn", stale || pending || partial);
+  by("timestamp").textContent = "采集检查 " + stamp(data.checkedAt) + "（上海时间）";
+}
+
+function renderFlows() {
+  const start = periodStart(data.days, end, period);
+  const valid = completeWindow(data, start, end, period);
+  const groups = Object.keys(data.groups).map(name => {
+    const stats = periodStats(groupFunds(data, name), start, period);
+    return {name, ...stats, ret: valid ? alignedReturn(data, data.groups[name], start, end) : null};
+  });
+  if (by("sort").value === "flow") groups.sort((a, b) => (b.total ?? -Infinity) - (a.total ?? -Infinity));
+  const max = Math.max(0, ...groups.map(item => Math.abs(item.total ?? 0)));
+  by("flow-window").textContent = data.days[start] + " 至 " + data.days[end] +
+    (valid ? " · 分组可展开" : " · 历史区间不完整，已显示可用片段");
+  by("flow-rows").replaceChildren(...groups.map(item => {
+    const row = node("div", "flow-grid flow-row" + (item.name === group ? " selected" : ""));
+    const button = btn(item.name, () => {
+      group = selected = item.name;
+      by("selection").value = item.name;
+      renderFlows();
+      renderHistory();
+      by("flow-rows").querySelector('[aria-pressed="true"]')?.focus({preventScroll: true});
+    }, "group-button", item.name === group);
+    button.setAttribute("aria-controls", "group-detail");
+    const flow = node("div", "flow-cell");
+    const partial = item.count !== item.expected || item.truncated;
+    const value = node("span", "flow-value " + signClass(item.total),
+      signed(yi(item.total)) + (partial && item.count ? "*" : ""));
+    value.title = decideCoverage(item) + " · " + item.count + " / " + item.expected + " 基金-交易日";
+    flow.append(bar(item.total, max), value);
+    row.append(button, flow, node("span", "index-value " + signClass(item.ret), signed(item.ret, "%")));
+    return row;
+  }));
+  const members = data.funds.filter(fund => fund.group === group);
+  const totals = periodStats(members.map(fund => fund.code), start, period);
+  const groupDenominator = data.denominators?.[data.days[end]]?.[group];
+  const groupAums = members.map(fund => data.flows[fund.code][end][3]);
+  const groupCoverage = groupDenominator > 0 && groupAums.every(value => value != null)
+    ? 100 * groupAums.reduce((sum, value) => sum + value, 0) / groupDenominator : null;
+  by("group-detail").replaceChildren(node("strong", "", group),
+    node("span", "", totals.count + " / " + totals.expected + " 基金-交易日"),
+    node("span", "subtle", "同指数市场覆盖 " + (groupCoverage == null ? "—" : format(groupCoverage) + "%")),
+    ...members.map(fund => {
+      const result = periodStats([fund.code], start, period);
+      return btn(fund.code + " " + fund.manager + " · " + signed(yi(result.total)),
+        () => selectFund(fund.code));
+    }));
+  const complete = groups.filter(item => item.count && item.count === item.expected && !item.truncated && item.ret != null);
+  const contrarian = complete.filter(item => item.total > 0 && item.ret < 0).map(item => item.name);
+  const selling = complete.filter(item => item.total < 0 && item.ret > 0).map(item => item.name);
+  const highest = complete.toSorted((a, b) => b.total - a.total)[0];
+  const lowest = complete.toSorted((a, b) => a.total - b.total)[0];
+  const insight = [];
+  if (contrarian.length) insight.push(contrarian.join("、") + "指数下跌、ETF 净申购");
+  if (selling.length) insight.push(selling.join("、") + "指数上涨、ETF 净赎回");
+  if (highest?.total > 0 && lowest?.total < 0) insight.push("净流入以" + highest.name + "较多，净流出以" + lowest.name + "较多");
+  by("interpretation").textContent = (insight.length ? insight.join("。") + "。" : "完整观测组未出现可概括的反向申赎。") +
+    " * 表示区间或份额覆盖不全；空白值保留为缺失。";
+}
+
+function renderHistory() {
+  const fund = data.funds.find(item => item.code === selected);
+  const codes = fund ? [fund.code] : groupFunds(data, selected);
+  const indexId = data.groups[fund?.group ?? selected];
+  const start = historyStart(data.days, end, range);
+  const baseline = data.quotes[indexId].slice(start, end + 1).find(row => row[0] != null)?.[0];
+  let total = 0, observed = 0, expected = 0;
+  const series = data.days.slice(start, end + 1).map((day, offset) => {
+    const i = start + offset;
+    const daily = sumFlows(data, codes, i, i);
+    const close = data.quotes[indexId][i][0];
+    total += daily.total ?? 0;
+    observed += daily.count;
+    expected += daily.expected;
+    return {day, daily: {...daily, value: daily.total}, cumulative: daily.count ? total : null,
+      index: baseline > 0 && close > 0 ? 100 * close / baseline : null};
+  });
+  const label = fund ? fund.code + " " + fund.manager : selected;
+  by("history-window").textContent = label + " · " + series[0].day + " 至 " + series.at(-1).day;
+  by("history-coverage").textContent = "覆盖 " + observed + " / " + expected
+    + " 基金-交易日。累计线仅叠加已观测申赎，缺失交易日断开；浅色柱表示部分覆盖。指数按区间首个可用收盘重设为 100。";
+  drawHistory(by("history-chart"), series, row => {
+    by("history-tip").textContent = row.day + " · 日度 " + signed(yi(row.daily.value)) + " · 累计 "
+      + signed(yi(row.cumulative)) + " · 指数 " + format(row.index) + " · 覆盖 "
+      + row.daily.count + "/" + row.daily.expected;
+  });
+}
+
+async function getExposure(day) {
+  if (!exposureCache.has(day)) {
+    const request = fetch("./exposure/" + day + ".json").then(response => {
+      if (!response.ok) throw new Error("exposure " + response.status);
+      return response.json();
+    }).catch(error => {
+      exposureCache.delete(day);
+      throw error;
+    });
+    exposureCache.set(day, request);
+  }
+  return exposureCache.get(day);
+}
+
+async function renderExposure() {
+  const request = ++requestedExposure;
+  const day = data.days[end];
+  const start = periodStart(data.days, end, period);
+  const scope = by("exposure-scope").value;
+  by("exposure-window").textContent = (scope === "all" ? "监测池" : scope) + " · " +
+    data.days[start] + " 至 " + data.days[end] + " · 亿元" +
+    (completeWindow(data, start, end, period) ? "" : " · 区间不完整");
+  const host = by("exposure-charts");
+  host.replaceChildren(node("p", "subtle", "正在读取披露权重估算"));
+  by("weight-links").replaceChildren();
+  let ranks;
+  try {
+    ranks = await getExposure(day);
+  } catch {
+    if (request === requestedExposure) host.replaceChildren(node("p", "empty", "暂时无法读取该日敞口数据。"));
+    return;
+  }
+  if (request !== requestedExposure) return;
+  const cards = [], links = [];
+  for (const [kind, title] of [["industries", "行业敞口"], ["stocks", "个股敞口"]]) {
+    const result = exposure(ranks[scope][period], data.exposureDisclosures, kind);
+    const card = node("div", "exposure-card");
+    card.append(node("h3", "", title));
+    const allocation = result.coverage == null ? "—" : format(result.coverage * 100) + "%";
+    card.append(node("p", "rank-caption", "绝对申赎金额权重覆盖 " + allocation +
+      " · 已配权 " + result.weighted + "/" + result.known + " 基金-交易日"));
+    if (!result.weighted) {
+      card.append(node("p", "empty", "该区间缺少可用于估算的申赎或权重。"));
+    } else {
+      const max = Math.max(0, ...[...result.inflows, ...result.outflows].map(item => Math.abs(item.amount)));
+      for (const [label, rows] of [["净流入最多", result.inflows], ["净流出最多", result.outflows]]) {
+        card.append(node("p", "rank-caption", label));
+        if (!rows.length) card.append(node("p", "subtle", "暂无该方向的估算额"));
+        for (const item of rows) {
+          const row = node("div", "rank-row");
+          const name = node("span", "", item.name);
+          name.title = item.security;
+          row.append(name, bar(item.amount, max), node("span", "amount " + signClass(item.amount), signed(yi(item.amount))));
+          card.append(row);
+        }
+      }
+      card.append(node("p", "rank-caption", "未分配净额 " + signed(yi(result.netResidual)) + " 亿元"));
+    }
+    cards.push(card);
+    for (const report of result.reports) {
+      const item = node("p");
+      item.append(node("strong", "", report.code + " · " + title), document.createElement("br"),
+        link("权重 " + report.asOf, report.source), " · ", link("披露 " + report.published, report.disclosure));
+      links.push(item);
+    }
+  }
+  by("exposure-charts").replaceChildren(...cards);
+  by("weight-links").replaceChildren(...(links.length ? links :
+    [node("p", "subtle", "所选区间暂无可用披露记录。")]));
+}
+
+function individual() {
+  const periods = Object.keys(periodLabels);
+  return data.funds.map(fund => {
+    const values = periods.map(key => periodStats([fund.code], periodStart(data.days, end, key), key));
+    const row = data.flows[fund.code][end];
+    return {fund, values, row, ratio: row[0] != null && row[2] > 0 ? 100 * row[0] / row[2] : null};
+  });
+}
+
+function renderTable() {
+  const table = by("fund-table");
+  table.replaceChildren();
+  for (const {fund, values, row, ratio} of individual()) {
+    const tr = table.insertRow();
+    const details = node("details");
+    const summary = node("summary", "", fund.code + " " + fund.manager);
+    details.append(summary, btn("查看历史", () => selectFund(fund.code), "fund-select"), " ",
+      link("产品档案", fund.source), document.createElement("br"),
+      node("span", "subtle", quality[row[4]] ?? row[4]));
+    for (const [index, label] of [[5, "当日份额"], [6, "前日份额"], [7, "当日净值"], [8, "前日净值"]]) {
+      const item = row[index];
+      if (!item) continue;
+      const a = link(label, data.sources[item[0]]);
+      a.title = "采集 " + stamp(item[1]) + " / 发布时间 " + stamp(item[2]);
+      details.append(" ", a);
+    }
+    tr.insertCell().append(details);
+    tr.insertCell().textContent = fund.group;
+    for (const item of values) {
+      const cell = tr.insertCell(), mark = item.count && (item.count !== item.expected || item.truncated) ? "*" : "";
+      cell.textContent = signed(yi(item.total)) + mark;
+      cell.className = signClass(item.total);
+      cell.title = item.count + "/" + item.expected + " 基金-交易日";
+    }
+    tr.insertCell().textContent = signed(row[1] == null ? null : row[1] / 1e4);
+    tr.insertCell().textContent = format(yi(row[2]));
+    tr.insertCell().textContent = signed(ratio, "%");
+  }
+}
+
+function downloadCsv() {
+  const columns = ["交易日", "基金代码", "公司", "指数", "单日净申赎(元)", "5日净申赎(元)",
+    "20日净申赎(元)", "年初以来净申赎(元)", "各区间覆盖(已观测/应有)", "份额变化(份)", "前日规模(元)",
+    "申赎占规模(%)", "质量", "当日份额来源", "当日净值来源", "份额采集时间", "净值采集时间"];
+  const rows = individual().map(({fund, values, row, ratio}) => [data.days[end], fund.code, fund.manager,
+    fund.group, ...values.map(item => item.total == null ? null : item.total.toFixed(2)),
+    values.map(item => item.count + "/" + item.expected + (item.truncated ? "*" : "")).join(" "),
+    row[1], row[2], ratio, quality[row[4]], row[5] && data.sources[row[5][0]],
+    row[7] && data.sources[row[7][0]], row[5]?.[1], row[7]?.[1]]);
+  const quote = value => '"' + String(value ?? "").replaceAll('"','""') + '"';
+  const csv = [columns, ...rows].map(row => row.map(quote).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv], {type: "text/csv;charset=utf-8;"}));
+  const a = node("a");
+  a.href = url;
+  a.download = "china-etf-flow-" + data.days[end] + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function render() {
+  overview();
+  renderFlows();
+  renderHistory();
+  renderExposure();
+  renderTable();
+}
+
+async function start() {
+  try {
+    const response = await fetch("./dashboard.json", {cache: "no-cache"});
+    if (!response.ok) throw new Error("snapshot " + response.status);
+    data = await response.json();
+    if (data.schema !== 1 || !data.days.length) throw new Error("unsupported dataset");
+    end = data.latest;
+    const sessions = by("session");
+    for (let i = data.days.length - 1; i >= 0; i--) sessions.add(new Option(data.days[i], String(i)));
+    sessions.value = String(end);
+    sessions.disabled = false;
+    sessions.addEventListener("change", event => {
+      end = Number(event.target.value);
+      render();
+    });
+    for (const name of Object.keys(data.groups)) {
+      by("selection").add(new Option(name, name));
+      by("exposure-scope").add(new Option(name, name));
+    }
+    const funds = node("optgroup");
+    funds.label = "单只 ETF";
+    for (const fund of data.funds) funds.append(new Option(fund.code + " · " + fund.manager, fund.code));
+    by("selection").append(funds);
+    by("selection").value = selected;
+    by("exposure-scope").add(new Option("全部监测池", "all"), 0);
+    by("exposure-scope").value = "all";
+    by("selection").addEventListener("change", event => {
+      selected = event.target.value;
+      renderHistory();
+    });
+    by("sort").addEventListener("change", renderFlows);
+    by("exposure-scope").addEventListener("change", renderExposure);
+    by("download").addEventListener("click", downloadCsv);
+    segments("period", periodLabels, period, key => { period = key; renderFlows(); renderExposure(); });
+    segments("range", historyLabels, range, key => { range = key; renderHistory(); });
+    by("market-links").append(link("上海证券交易所", "https://www.sse.com.cn/"),
+      link("深圳证券交易所", "https://www.szse.cn/"), link("中证指数", "https://www.csindex.com.cn/"),
+      link("天天基金", "https://fund.eastmoney.com/"), link("国证指数", "https://www.cnindex.com.cn/"),
+      link("腾讯证券", "https://gu.qq.com/"),
+      link("新浪财经", "https://finance.sina.com.cn/"));
+    by("dashboard").hidden = false;
+    render();
+    let measured = by("history-chart").clientWidth;
+    new ResizeObserver(() => {
+      const width = by("history-chart").clientWidth;
+      if (width !== measured) { measured = width; renderHistory(); }
+    }).observe(by("history-chart"));
+  } catch (error) {
+    by("dashboard").hidden = true;
+    by("status").textContent = "数据未载入";
+    by("status").classList.add("warn");
+    by("alert").textContent = "暂时无法读取已验证数据。请稍后刷新。";
+    by("alert").hidden = false;
+    console.error(error);
+  }
+}
+start();

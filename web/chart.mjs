@@ -1,0 +1,108 @@
+const NS = "http://www.w3.org/2000/svg";
+const palette = {line: "#386b9a", gain: "#007a69", loss: "#a04437", grid: "#d8e4e9", axis: "#8299a4"};
+
+function svgNode(tag, attrs, text) {
+  const element = document.createElementNS(NS, tag);
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+  if (text != null) element.textContent = text;
+  return element;
+}
+
+function scale(points, top, bottom, includeZero = true) {
+  const present = points.filter(value => value != null);
+  if (includeZero) present.push(0);
+  if (!present.length) present.push(100);
+  let min = Math.min(...present), max = Math.max(...present);
+  const pad = (max - min) * 0.13 || Math.max(1, Math.abs(max) * .02);
+  min -= pad;
+  max += pad;
+  return {min, max, y: value => bottom - (value - min) * (bottom - top) / (max - min)};
+}
+
+function pathFor(points, x, y) {
+  let last = false;
+  return points.map((value, i) => {
+    if (value == null) {
+      last = false;
+      return "";
+    }
+    const token = (last ? "L" : "M") + x(i) + " " + y(value);
+    last = true;
+    return token;
+  }).join(" ");
+}
+
+export function drawHistory(host, series, onInspect) {
+  const width = Math.max(246, host.clientWidth);
+  const left = 44, right = width - 34;
+  const unit = (right - left) / Math.max(series.length, 1);
+  const x = i => left + unit * (i + .5);
+  const bar = series.map(row => row.daily.value == null ? null : row.daily.value / 1e8);
+  const aggregate = series.map(row => row.cumulative == null ? null : row.cumulative / 1e8);
+  const index = series.map(row => row.index);
+  const flowScale = scale(bar, 15, 146);
+  const cumulativeScale = scale(aggregate, 15, 146);
+  const indexScale = scale(index, 179, 263, false);
+  const svg = svgNode("svg", {viewBox: "0 0 " + width + " 294", height: 294, "aria-hidden": "true"});
+  const line = (x1, y1, x2, y2, stroke, extra = {}) =>
+    svg.append(svgNode("line", {x1, y1, x2, y2, stroke, ...extra}));
+  const label = (xValue, y, content, extra = {}) =>
+    svg.append(svgNode("text", {x: xValue, y, ...extra}, content));
+  const axis = (s, showRight) => {
+    for (const i of [0, .5, 1]) {
+      const value = s.min + (s.max - s.min) * i;
+      const y = s.y(value);
+      if (!showRight) line(left, y, right, y, palette.grid);
+      label(showRight ? right + 4 : left - 5, y + 4, value.toFixed(Math.abs(value) < 10 ? 1 : 0),
+        {"text-anchor": showRight ? "start" : "end", style: showRight ? "fill:" + palette.line : ""});
+    }
+  };
+  axis(flowScale, false);
+  axis(cumulativeScale, true);
+  axis(indexScale, false);
+  label(left, 169, "跟踪指数 · 基准 100");
+  line(left, flowScale.y(0), right, flowScale.y(0), palette.axis);
+  for (let i = 0; i < bar.length; i++) {
+    const value = bar[i];
+    if (value == null || value === 0) continue;
+    const y = flowScale.y(value), zero = flowScale.y(0);
+    svg.append(svgNode("rect", {x: x(i) - unit * .34, y: Math.min(y, zero),
+      width: Math.max(.7, unit * .68), height: Math.max(.75, Math.abs(y - zero)),
+      fill: value > 0 ? palette.gain : palette.loss,
+      opacity: series[i].daily.count === series[i].daily.expected ? .84 : .35}));
+  }
+  for (const [points, transform, stroke] of [[aggregate, cumulativeScale, palette.line],
+    [index, indexScale, "#234e68"]]) {
+    svg.append(svgNode("path", {d: pathFor(points, x, transform.y), fill: "none", stroke, "stroke-width": 2}));
+    if (series.length === 1 && points[0] != null) {
+      svg.append(svgNode("circle", {cx: x(0), cy: transform.y(points[0]), r: 3, fill: stroke}));
+    }
+  }
+  const ticks = Math.min(series.length, width < 500 ? 3 : 5);
+  for (let j = 0; j < ticks; j++) {
+    const i = ticks === 1 ? 0 : Math.round(j * (series.length - 1) / (ticks - 1));
+    const tickX = Math.min(right + 7, Math.max(left - 4, x(i)));
+    label(tickX, 286, series[i].day.slice(5), {"text-anchor": "middle"});
+  }
+  const marker = svgNode("line", {y1: 15, y2: 263, stroke: palette.axis, "stroke-dasharray": "4 3"});
+  svg.append(marker);
+  let selected = series.length - 1;
+  const inspect = i => {
+    selected = Math.max(0, Math.min(series.length - 1, i));
+    marker.setAttribute("x1", x(selected));
+    marker.setAttribute("x2", x(selected));
+    onInspect(series[selected]);
+  };
+  svg.addEventListener("pointermove", event => {
+    const bounds = svg.getBoundingClientRect();
+    inspect(Math.floor(((event.clientX - bounds.left) * width / bounds.width - left) / unit));
+  });
+  host.onkeydown = event => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const targets = {ArrowLeft: selected - 1, ArrowRight: selected + 1, Home: 0, End: series.length - 1};
+    inspect(targets[event.key]);
+  };
+  host.replaceChildren(svg);
+  inspect(selected);
+}

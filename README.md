@@ -1,2 +1,55 @@
-# China-ETF-Flow-Monitor
-Independent research dashboard for A-share ETF subscriptions, index returns, and portfolio exposure.
+# A股 ETF 资金流向监测 | China ETF Flow Monitor
+
+## Goal
+An independent online dashboard for daily A-share market flow research. Compare broad-based ETF net subscriptions/redemptions with same-session index returns, track historical divergences, and estimate industry/stock exposure changes. Not a trading recommendation or proof of 国家队 activity.
+
+## Approved UI
+1. Header: trade date, retrieval time (Asia/Shanghai), source status, fund coverage (count and verified AUM share), pool net subscriptions, Shanghai Composite level and return, Shenzhen Component and ChiNext return, largest inflow group. No unrelated market totals presented as pool totals.
+2. Main chart: eight index groups, diverging horizontal net-flow bars, aligned index return column. Click group for its constituent ETFs; sort by flow or index category. Toggle daily/5 trading days/20 trading days/YTD; returns must use matching intervals. Shanghai Composite is a benchmark, not a ninth ETF group. 
+3. Historical chart: select group or fund, 1m/3m/6m/1y/YTD; two vertically aligned panels with shared dates: daily net flow bars and cumulative flow, rebased index level (base 100) separately. Tooltips, date range, missing-data gaps and coverage. Do not sum overlapping cumulative windows; use daily observations.
+4. Exposure: diverging industry and stock top five inflow/outflow, selectable pool/group. Aggregate overlapping securities by stable identifiers, disclose weight date and coverage. Use actual disclosed weights or valid PCF basket estimates; no fabrication when weights unavailable.
+5. Expandable individual ETF table: code, manager, group, daily/5d/20d/YTD net subscriptions, share changes, prior AUM and flow/AUM. Download CSV. Brief factual interpretation of contrarian flows and rotation. Mobile-first, no more than three main charts by default.
+
+## Universe and data
+`data/funds.json` defines the initial 14 products (8 groups). Confirm each code, manager and index on exchange/fund issuer sources. In particular 563360 is confirmed as 华泰柏瑞中证A500ETF on https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=563360 .
+
+First investigate actual usable sources: SSE https://www.sse.com.cn/ , SZSE https://www.szse.cn/ , fund issuers, CSI https://www.csindex.com.cn/ , public market data and reputable reported net-subscription data. Inspect actual endpoints, terms, history depth, and timezone/release lag; these are starting points, not verified machine-readable APIs. Prefer official sources, then documented permissible alternatives. Avoid relying on fragile undocumented endpoints without a fallback. Store source URLs and publication times at observation level. Never use screenshots, prior chat numbers or synthetic data as production observations.
+
+Daily schema: trade_date, fund_code, shares_outstanding (units), nav_cny, aum_cny, flow_cny, flow_method, published_at, retrieved_at, source_url, quality_flag. Index schema: trade_date, index_id, close, daily_return, source_url, retrieved_at. Weights: as_of, fund_code or index_id, security_id, security_name, industry_scheme, industry, weight, source_url, type. Maintain point-in-time fund-universe membership, exchange calendar, changes and corrections.
+
+Net flow estimate = (shares_t - shares_previous_session) × NAV_previous_session; adjust for splits and corporate actions, require comparable share units and adjacent sessions; otherwise null. Prefer explicitly disclosed reliable flows with documented definition. Aggregate only observed values, show coverage, never represent partial sums as full totals. Convert yuan to 亿元 at presentation (divide by 1e8). Do not equate change in AUM, turnover or secondary-market order imbalance with net creations. Pool coverage = selected fund AUM / relevant total domestic broad-based ETF AUM on same date and scope; also per-index share. No denominator means unknown. Not a census of all funds or policy investors.
+
+Exposure estimate = net flow × dated constituent weight; PCF is a creation/redemption basket and may differ from portfolio; document valuation, cash substitution, coverage, residual/unallocated exposures. Map industries consistently. Not stock trade flow; in-kind creation can be securities transfer. Avoid hindsight weights. No national-team attribution without credible investor disclosures.
+
+## Engineering plan / milestones
+- M1: Verify sources, metadata, access, historical coverage and 14 ETF daily sample. Build Python collectors with retries, source auditing, trading-calendar checks and tests. Backfill at least 1 year if reliable; otherwise show actual available period. Persist normalized local SQLite or versioned Parquet/CSV, export compact JSON for static frontend. Make ingestion idempotent; handle missing values, late releases and revisions.
+- M2: Implement charts and interactive drill-down against verified data; finish mobile layout. Use lightweight SVG/JS or bundled chart library; avoid runtime dependencies on CDNs inaccessible in mainland China. Include data source and freshness panel. The starter HTML currently only has empty-state UI and group selection; do not treat it as a complete dashboard.
+- M3: Add exposure methodology, coverage and history, tests for share units, aggregate totals, corporate actions, returns and weights. Keep unverified data out of production. Validate end-to-end on real observations and compare independently.
+- M4: Create a separate GitHub repository `China-ETF-Flow-Monitor` if the user authorizes it, publish on GitHub Pages or another agreed host. Add GitHub Actions scheduled daily after mainland trading and retry when publication is delayed; calendar-aware, skip duplicates and nontrading sessions, retain last successful dataset with visible stale warning if ingestion fails. Verify link and desktop/mobile. GitHub Pages accessibility from mainland China is not guaranteed; test or document alternative hosting. No secrets in repository; use environment/Actions secrets if needed. Keep deployment separate from China Indicators unless user explicitly requests integration.
+
+## Acceptance
+A real, working website with same-date verified flow/return comparisons for the 14 ETF universe (missing coverage explicit), selectable charts and source links, historical data, exposure estimates where supportable, automated daily refresh and documented failures. A mockup alone is not completion. Provide repository and actual live URL only after verified. Report exact limitations.
+
+## 运行与维护
+
+本仓库保存 14 只基金的静态网页、Python 数据采集和 GitHub Pages 工作流。采集与发布均无需常驻电脑或第三方图表 CDN。[数据核验、来源与覆盖边界](SOURCES.md)
+
+```bash
+python3 -m monitor.update
+python3 -m monitor.build --check
+python3 -m http.server 8000 --directory dist
+```
+
+Python 3.11+，依赖标准库。更新将观测、查询审计和修订保存在 `state/observations.sqlite`，输出经校验的 `dist/market.json`。构建将页面摘要与按日期读取的敞口估算分开，以减少首屏下载。浏览器打开 <http://localhost:8000>。首次回填约 390 个自然日，受上游速率和访问地区影响。命令支持 `--start`、`--end`、`--db`、`--refresh-all` 和 `--export-only`。
+
+```bash
+python3 -m unittest discover -s tests
+node --test tests/model.test.mjs
+```
+
+### 自动更新与故障处理
+
+- GitHub Actions 在上海时间工作日 09:17、13:47、20:43 尝试采集。以官方沪深300历史行情为共同交易日历，仅查询有交易的日期。回查最近 12 个自然日并重试缺口。定期报告权重约一周复查一次，失败目标留到后续运行。
+- 新数据必须通过发布检查才替换现有网站。相同数据版本跳过部署。有输入缺失导致已发布观测退步时保留当前网站，浏览器以采集时间显示延迟状态。
+- 任一时间可从 `Actions → Refresh ETF monitor → Run workflow` 手动运行。Actions 的失败步骤列出来源、日期和基金。构建缓存可重新生成，且首次部署含 259 个已验证交易日的压缩快照。
+- Pages Source 设置为 GitHub Actions。站点通过 HTTPS 提供，尚未专门安排中国大陆网络连通性测试；`dist/` 可按同样方式部署于其他静态 HTTPS 主机。

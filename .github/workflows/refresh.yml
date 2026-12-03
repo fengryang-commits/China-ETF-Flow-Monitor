@@ -1,0 +1,115 @@
+name: Refresh ETF monitor
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'AGENTS.md', 'SOURCES.md']
+  workflow_dispatch:
+    inputs:
+      bootstrap_only:
+        description: Deploy the latest reachable verified snapshot without collecting
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 1 * * 1-5' # 09:17 Shanghai
+    - cron: '47 5 * * 1-5' # 13:47 Shanghai
+    - cron: '43 12 * * 1-5' # 20:43 Shanghai
+
+concurrency:
+  group: etf-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    outputs:
+      changed: ${{ steps.version.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Test data and browser-side calculations
+        run: |
+          python -m unittest discover -s tests
+          node --test tests/model.test.mjs
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Restore observations
+        if: github.event_name != 'push' && !inputs.bootstrap_only
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: state/observations.sqlite
+          key: etf-db-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: etf-db-v1-
+      - name: Build website
+        run: python -m monitor.build
+      - name: Load existing verified snapshot
+        if: github.event_name == 'push' || inputs.bootstrap_only
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          if ! curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/market.json" -o dist/market.json; then
+            gzip -dc data/initial-market.json.gz > dist/market.json
+          fi
+      - name: Read the current publication before refreshing
+        if: github.event_name != 'push' && !inputs.bootstrap_only
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/market.json" -o /tmp/etf-previous.json.part &&
+            mv /tmp/etf-previous.json.part /tmp/etf-previous.json || true
+      - name: Fetch confirmed sessions and recent revisions
+        if: github.event_name != 'push' && !inputs.bootstrap_only
+        run: python -u -m monitor.update
+      - name: Save substantial progress for retry
+        if: always() && github.event_name != 'push' && !inputs.bootstrap_only && hashFiles('state/observations.sqlite') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: state/observations.sqlite
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Verify snapshot and skip duplicate scheduled deploys
+        id: version
+        env:
+          PAGES_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          python -m monitor.build --check --previous /tmp/etf-previous.json
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            curl --fail --silent --show-error --max-time 20 "${PAGES_URL%/}/version.json" -o /tmp/etf-live.json || true
+            if cmp -s /tmp/etf-live.json dist/version.json; then
+              printf 'changed=false\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          printf 'changed=true\n' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.version.outputs.changed == 'true'
+        with:
+          path: dist
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Verify deployment
+        env:
+          LIVE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          curl --fail --show-error --silent --retry 5 --retry-all-errors "${LIVE_URL%/}/version.json"

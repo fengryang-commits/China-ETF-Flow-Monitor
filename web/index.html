@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="跟踪14只A股宽基ETF的净申赎、指数表现和披露持仓敞口。">
+  <title>A股 ETF 资金流向监测</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./dashboard.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳转到数据</a>
+  <header class="masthead">
+    <div class="wrap header-inner">
+      <a class="brand" href="./"><span aria-hidden="true">▥</span> A股 ETF 监测</a>
+      <nav aria-label="页面导航"><a href="#flows">流向</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow">中国市场 <span>·</span> 宽基 ETF</p>
+      <h1 id="title">A股 ETF 资金流向监测</h1>
+      <p class="subtitle">比较净申赎、指数表现与持仓敞口</p>
+      <div class="status-row">
+        <label for="session">交易日</label>
+        <select id="session" disabled></select>
+        <div id="status" class="status" role="status">正在读取行情</div>
+        <span id="timestamp" class="subtle"></span>
+      </div>
+    </section>
+    <noscript><p class="notice">请启用 JavaScript 查看交互式数据。</p></noscript>
+    <p id="alert" class="notice" role="alert" hidden></p>
+    <div id="dashboard" hidden>
+      <section class="metrics" aria-label="交易概览" id="metrics"></section>
+      <section class="panel" id="flows" aria-labelledby="flows-title">
+        <div class="panel-top">
+          <div><h2 id="flows-title">资金流向 × 指数表现</h2><p id="flow-window" class="subtle"></p></div>
+          <div class="controls"><div id="period" class="segments" aria-label="资金流向区间"></div>
+          <select id="sort" aria-label="指数分组排序"><option value="category">按指数分类</option><option value="flow">按净申赎排序</option></select></div>
+        </div>
+        <div class="flow-grid flow-heading" aria-hidden="true"><span>指数分组</span><span>净申赎额 · 亿元</span><span>指数涨跌</span></div>
+        <div id="flow-rows"></div>
+        <div id="group-detail" class="group-detail"></div>
+        <p id="interpretation" class="subtle note"></p>
+      </section>
+      <section class="panel" id="history" aria-labelledby="history-title">
+        <div class="panel-top">
+          <div><h2 id="history-title">历史资金流 × 指数走势</h2><p id="history-window" class="subtle"></p></div>
+          <div class="controls"><select id="selection" aria-label="选择指数分组或 ETF"></select><div id="range" class="segments" aria-label="历史图表区间"></div></div>
+        </div>
+        <div class="chart-label"><span><i class="key positive"></i>日度净申赎</span><span><i class="key line"></i>区间累计净申赎</span><span class="subtle">亿元</span></div>
+        <p id="history-tip" class="chart-tip" aria-live="off"></p>
+        <div id="history-chart" class="chart" tabindex="0" aria-label="历史日期图，按左右方向键查看数据"></div>
+        <p id="history-coverage" class="subtle note"></p>
+      </section>
+      <section class="panel" id="exposure" aria-labelledby="exposure-title">
+        <div class="panel-top">
+          <div><h2 id="exposure-title">行业及个股敞口变化</h2><p id="exposure-window" class="subtle"></p></div>
+          <select id="exposure-scope" aria-label="敞口范围"></select>
+        </div>
+        <div id="exposure-charts" class="exposure-grid"></div>
+        <details id="weight-sources"><summary>权重来源与披露日期</summary><div id="weight-links"></div></details>
+        <p class="subtle note">按申赎发生前已公开的基金定期报告估算配置变化。季报个股仅覆盖已披露重仓股。实物申赎可能发生证券划转。</p>
+      </section>
+      <section class="panel" id="funds" aria-labelledby="fund-title">
+        <div class="panel-top"><h2 id="fund-title">14 只 ETF 明细</h2><button id="download" type="button">下载 CSV</button></div>
+        <details><summary>查看基金明细与数据来源</summary>
+          <div class="scroll-table" tabindex="0" role="region" aria-label="ETF 明细，可横向滚动">
+            <table><thead><tr><th>代码 / 基金公司</th><th>指数</th><th>单日</th><th>近 5 日</th><th>近 20 日</th><th>年初至今</th><th>份额变化</th><th>前日规模</th><th>申赎 / 规模</th></tr></thead><tbody id="fund-table"></tbody></table>
+          </div>
+          <p class="subtle note">金额单位为亿元，份额单位为万份。点击代码查看单只基金的历史或本日数据来源。</p>
+        </details>
+      </section>
+      <section class="panel methods" id="sources" aria-labelledby="sources-title">
+        <h2 id="sources-title">数据来源与计算口径</h2>
+        <dl>
+          <dt>份额与净值</dt><dd>份额来自上交所及深交所基金规模，净值来自天天基金单位净值。净申赎估算＝相邻交易日份额差 × 前一交易日单位净值。规模为份额 × 同日单位净值的估算值。</dd>
+          <dt>交易日与指数</dt><dd>沪深300官方历史收盘确定交易日。中证指数提供沪市和中证系列收盘。深证成指与创业板指优先取自国证指数，备用来源为腾讯证券和新浪财经。区间收益相对起始日前一交易日收盘。</dd>
+          <dt>覆盖与缺口</dt><dd>全市场及各指数同口径宽基 ETF 总规模尚无可核验分母。仅显示已观测申赎，并标记缺口。若基金份额折算无法确认，相关申赎留空。数据源未给出精确发布时间时留空。</dd>
+          <dt>敞口</dt><dd>定期报告披露的持仓占净值比例与行业分类；同一证券按代码合并。同日披露从下一交易日起可用。未分配部分涵盖未披露股票、现金与其他头寸，以及缺失权重；权重滞后最多 220 个自然日。</dd>
+        </dl>
+        <p id="market-links" class="source-links"></p>
+      </section>
+    </div>
+    <footer>A股 ETF 资金流向监测 · 研究用途。ETF 申赎无法识别投资者身份。</footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,128 @@
+[
+  {
+    "group": "沪深300",
+    "code": "510300",
+    "manager": "华泰柏瑞",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2012-05-28",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510300"
+  },
+  {
+    "group": "沪深300",
+    "code": "510310",
+    "manager": "易方达",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2013-03-25",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510310"
+  },
+  {
+    "group": "沪深300",
+    "code": "510330",
+    "manager": "华夏",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2013-01-16",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510330"
+  },
+  {
+    "group": "沪深300",
+    "code": "159919",
+    "manager": "嘉实",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SZSE",
+    "listed_on": "2012-05-28",
+    "source": "https://www.szse.cn/disclosure/fund/notice/index.html?stock=159919"
+  },
+  {
+    "group": "中证1000",
+    "code": "512100",
+    "manager": "南方",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2016-11-04",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=512100"
+  },
+  {
+    "group": "中证1000",
+    "code": "159845",
+    "manager": "华夏",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SZSE",
+    "listed_on": "2021-03-31",
+    "source": "https://www.szse.cn/disclosure/fund/notice/index.html?stock=159845"
+  },
+  {
+    "group": "中证1000",
+    "code": "560010",
+    "manager": "广发",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2022-08-04",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=560010"
+  },
+  {
+    "group": "上证50",
+    "code": "510050",
+    "manager": "华夏",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2005-02-23",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510050"
+  },
+  {
+    "group": "上证180",
+    "code": "510180",
+    "manager": "华安",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2006-05-18",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510180"
+  },
+  {
+    "group": "科创50",
+    "code": "588080",
+    "manager": "易方达",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2020-11-16",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=588080"
+  },
+  {
+    "group": "科创50",
+    "code": "588000",
+    "manager": "华夏",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2020-11-16",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=588000"
+  },
+  {
+    "group": "创业板指",
+    "code": "159915",
+    "manager": "易方达",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SZSE",
+    "listed_on": "2011-12-09",
+    "source": "https://www.szse.cn/disclosure/fund/notice/index.html?stock=159915"
+  },
+  {
+    "group": "中证500",
+    "code": "510500",
+    "manager": "南方",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2013-03-15",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510500"
+  },
+  {
+    "group": "中证A500",
+    "code": "563360",
+    "manager": "华泰柏瑞",
+    "verification": "exchange_listing_and_mandate",
+    "exchange": "SSE",
+    "listed_on": "2024-10-15",
+    "source": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=563360"
+  }
+]
