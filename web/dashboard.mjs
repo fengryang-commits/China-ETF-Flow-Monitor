@@ -207,7 +207,11 @@ function renderHistory() {
       index: baseline > 0 && close > 0 ? 100 * close / baseline : null};
   });
   const label = fund ? fund.code + " " + fund.manager : selected;
-  by("history-window").textContent = label + " · " + series[0].day + " 至 " + series.at(-1).day;
+  const truncated = start === 0 && (range === "ytd"
+    ? !completeWindow(data, start, end, range)
+    : Date.parse(data.days[end]) - Date.parse(data.days[0]) < Number(range) * 30 * DAY_MS);
+  by("history-window").textContent = label + " · " + series[0].day + " 至 " + series.at(-1).day
+    + (truncated ? " · 已显示可用历史" : "");
   by("history-coverage").textContent = "覆盖 " + observed + " / " + expected
     + " 基金-交易日。累计线仅叠加已观测申赎，缺失交易日断开；浅色柱表示部分覆盖。指数按区间首个可用收盘重设为 100。";
   drawHistory(by("history-chart"), series, row => {

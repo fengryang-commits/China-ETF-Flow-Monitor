@@ -2,7 +2,7 @@ name: Refresh ETF monitor
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'AGENTS.md', 'SOURCES.md']
+    paths-ignore: ['README.md', 'AGENTS.md', 'SOURCES.md', 'data/published.json']
   workflow_dispatch:
     inputs:
       bootstrap_only:
@@ -98,6 +98,8 @@ jobs:
   deploy:
     needs: build
     if: needs.build.outputs.changed == 'true'
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -113,3 +115,26 @@ jobs:
           LIVE_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
           curl --fail --show-error --silent --retry 5 --retry-all-errors "${LIVE_URL%/}/version.json"
+  record-publication:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Record verified dataset version
+        env:
+          LIVE_URL: ${{ needs.deploy.outputs.url }}
+        run: |
+          curl --fail --show-error --silent --retry 5 --retry-all-errors "${LIVE_URL%/}/version.json" -o /tmp/etf-published.json
+          if cmp -s /tmp/etf-published.json data/published.json; then
+            exit 0
+          fi
+          mv /tmp/etf-published.json data/published.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- data/published.json
+          git commit -m 'Record the verified ETF dashboard publication'
+          git push origin HEAD:main

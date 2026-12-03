@@ -32,6 +32,8 @@ A real, working website with same-date verified flow/return comparisons for the 
 
 ## 运行与维护
 
+[打开线上仪表盘](https://fengryang-commits.github.io/China-ETF-Flow-Monitor/)
+
 本仓库保存 14 只基金的静态网页、Python 数据采集和 GitHub Pages 工作流。采集与发布均无需常驻电脑或第三方图表 CDN。[数据核验、来源与覆盖边界](SOURCES.md)
 
 ```bash
@@ -50,6 +52,6 @@ node --test tests/model.test.mjs
 ### 自动更新与故障处理
 
 - GitHub Actions 在上海时间工作日 09:17、13:47、20:43 尝试采集。以官方沪深300历史行情为共同交易日历，仅查询有交易的日期。回查最近 12 个自然日并重试缺口。定期报告权重约一周复查一次，失败目标留到后续运行。
-- 新数据必须通过发布检查才替换现有网站。相同数据版本跳过部署。有输入缺失导致已发布观测退步时保留当前网站，浏览器以采集时间显示延迟状态。
+- 新数据必须通过发布检查才替换现有网站。相同数据版本跳过部署。成功发布后将日期和指纹记录到 `data/published.json`，保留发布记录并避免 GitHub 因仓库闲置停用定时任务。有输入缺失导致已发布观测退步时保留当前网站，浏览器以采集时间显示延迟状态。
 - 任一时间可从 `Actions → Refresh ETF monitor → Run workflow` 手动运行。Actions 的失败步骤列出来源、日期和基金。构建缓存可重新生成，且首次部署含 259 个已验证交易日的压缩快照。
 - Pages Source 设置为 GitHub Actions。站点通过 HTTPS 提供，尚未专门安排中国大陆网络连通性测试；`dist/` 可按同样方式部署于其他静态 HTTPS 主机。

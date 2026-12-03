@@ -17,6 +17,7 @@ def universe():
 
 
 def run_feed(db, name, jobs, run_at, workers=6):
+    succeeded = set()
     for i, (key, rows, error) in enumerate(sources.run_jobs(jobs, workers=workers), 1):
         if name in database.FEEDS:
             database.store(db, name, rows)
@@ -33,12 +34,15 @@ def run_feed(db, name, jobs, run_at, workers=6):
             "INSERT INTO audits VALUES (?,?,?,?,?)",
             (run_at, name, key, len(rows), error),
         )
+        if rows and not error:
+            succeeded.add(key)
         if error or not rows:
             print(f"{name} {key}: {error or '0 observations'}", flush=True)
         if i % 20 == 0:
             db.commit()
             print(f"{name}: {i}/{len(jobs)} requests processed", flush=True)
     db.commit()
+    return succeeded
 
 
 def collect(db, start, end, *, refresh_all=False):
@@ -46,7 +50,9 @@ def collect(db, start, end, *, refresh_all=False):
     run_at = sources.utc_now()
     index_jobs = [(code, sources.trading_index, (code, start, end))
                   for code in sources.INDEXES.values()]
-    run_feed(db, "quotes", index_jobs, run_at)
+    quote_success = run_feed(db, "quotes", index_jobs, run_at)
+    if "000300" not in quote_success:
+        raise RuntimeError("official trading calendar unavailable; keep the published snapshot")
     sessions = [
         row["day"] for row in db.execute(
             "SELECT day FROM quotes WHERE code='000300' AND day BETWEEN ? AND ? ORDER BY day",
