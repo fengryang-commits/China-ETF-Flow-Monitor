@@ -92,6 +92,22 @@ export function drawHistory(host, series, onInspect, {showShares = false} = {}) 
       }
     });
   }
+  if (showShares) {
+    series.forEach((row, i) => {
+      if (row.holderEvidence) {
+        line(x(i), 15, x(i), 263, "#775096",
+          {"stroke-dasharray": "3 3", "class": "holder-chart-mark"});
+        svg.append(svgNode("rect", {x: x(i) - 3.5, y: 8.5, width: 7, height: 7,
+          fill: "#775096", transform: "rotate(45 " + x(i) + " 12)"}));
+      }
+      if (row.contrarian && mainLine[i] != null) {
+        const y = mainScale.y(mainLine[i]);
+        svg.append(svgNode("rect", {x: x(i) - 2.7, y: y - 2.7, width: 5.4, height: 5.4,
+          fill: "#946609", stroke: "#fff", "stroke-width": 1, "class": "contrarian-chart-mark",
+          transform: "rotate(45 " + x(i) + " " + y + ")"}));
+      }
+    });
+  }
   const ticks = Math.min(series.length, width < 500 ? 3 : 5);
   for (let j = 0; j < ticks; j++) {
     const i = ticks === 1 ? 0 : Math.round(j * (series.length - 1) / (ticks - 1));

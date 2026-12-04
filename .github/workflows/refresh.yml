@@ -56,11 +56,11 @@ jobs:
             gzip -dc data/initial-market.json.gz > dist/market.json
           fi
           if [ "$GITHUB_EVENT_NAME" = push ] &&
-             python -c 'import json,sys; sys.exit("shareLevels" in json.load(open("dist/market.json")))'; then
-            printf 'needs_share_refresh=true\n' >> "$GITHUB_OUTPUT"
+             python -c 'import json,sys; d=json.load(open("dist/market.json")); sys.exit("shareLevels" in d and d.get("publicationStatus") != "delayed")'; then
+            printf 'needs_refresh=true\n' >> "$GITHUB_OUTPUT"
           fi
       - name: Restore observations
-        if: (github.event_name != 'push' && !inputs.bootstrap_only) || steps.existing.outputs.needs_share_refresh == 'true'
+        if: (github.event_name != 'push' && !inputs.bootstrap_only) || steps.existing.outputs.needs_refresh == 'true'
         id: cache
         uses: actions/cache/restore@v4
         with:

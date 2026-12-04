@@ -13,7 +13,7 @@
   <header class="masthead">
     <div class="wrap header-inner">
       <a class="brand" href="./"><span aria-hidden="true">▥</span> A股 ETF 监测</a>
-      <nav aria-label="页面导航"><a href="#flows">流向</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
+      <nav aria-label="页面导航"><a href="#flows">流向</a><a href="#funds">ETF 日表</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
     </div>
   </header>
   <main id="main" class="wrap">
@@ -43,17 +43,39 @@
         <div id="group-detail" class="group-detail"></div>
         <p id="interpretation" class="subtle note"></p>
       </section>
+      <section class="panel" id="funds" aria-labelledby="fund-title">
+        <div class="panel-top">
+          <div><h2 id="fund-title">14 只 ETF 日表</h2><p id="fund-day" class="subtle"></p></div>
+          <div class="controls">
+            <select id="fund-sort" aria-label="ETF 日表排序"><option value="flow">按净申赎</option><option value="universe">按基金清单</option></select>
+            <button id="table-details" type="button" aria-expanded="false" aria-controls="daily-table">区间与来源</button>
+            <button id="download" type="button">下载 CSV</button>
+          </div>
+        </div>
+        <div class="scroll-table" tabindex="0" role="region" aria-label="14 只 ETF 当日净申赎">
+          <table id="daily-table"><thead><tr>
+            <th scope="col">ETF</th><th scope="col">净申赎 <small>亿元</small></th><th scope="col">份额变化 <small>亿份</small></th><th scope="col">指数涨跌</th>
+            <th scope="col" class="extended-col">近 5 日</th><th scope="col" class="extended-col">近 20 日</th><th scope="col" class="extended-col">年初至今</th>
+            <th scope="col" class="extended-col">前日规模</th><th scope="col" class="extended-col">申赎 / 规模</th><th scope="col" class="extended-col">来源</th>
+          </tr></thead><tbody id="fund-table"></tbody></table>
+        </div>
+        <p class="subtle note"><strong class="watch-label">逆势申购</strong> 表示当日份额增加、跟踪指数下跌。正数为估算净申购，负数为估算净赎回。持有人身份以公开披露为准。</p>
+      </section>
       <section class="panel" id="history" aria-labelledby="history-title">
         <div class="panel-top">
           <div><h2 id="history-title">历史资金流 × 指数走势</h2><p id="history-window" class="subtle"></p></div>
           <div class="controls"><div id="history-mode" class="segments" role="group" aria-label="历史图表指标"></div><select id="selection" aria-label="选择指数分组或 ETF"></select><div id="range" class="segments" aria-label="历史图表区间"></div></div>
         </div>
         <div id="flow-legend" class="chart-label"><span><i class="key positive"></i>日度净申赎</span><span><i class="key line"></i>区间累计净申赎</span><span class="subtle">亿元</span></div>
-        <div id="share-legend" class="chart-label" hidden><span><i class="key line"></i>上图 · 场内总份额（亿份）</span><span><i class="key index"></i>下图 · 跟踪指数（基准 100）</span></div>
+        <div id="share-legend" class="chart-label" hidden><span><i class="key line"></i>上图 · 场内总份额（亿份）</span><span><i class="key index"></i>下图 · 跟踪指数（基准 100）</span><span><i class="key watch"></i>逆势申购</span><span id="holder-legend" hidden><i class="key evidence"></i>具名持仓核验</span></div>
         <p id="history-tip" class="chart-tip" aria-live="off"></p>
         <div id="history-chart" class="chart" tabindex="0" aria-label="历史日期图，按左右方向键查看数据"></div>
         <p id="history-coverage" class="subtle note"></p>
         <p id="history-observation-sources" class="source-links" hidden></p>
+        <details id="holder-evidence" open>
+          <summary>中央汇金的公开披露与持仓核验</summary>
+          <div id="holder-evidence-items" class="evidence-list"></div>
+        </details>
       </section>
       <section class="panel" id="exposure" aria-labelledby="exposure-title">
         <div class="panel-top">
@@ -63,15 +85,6 @@
         <div id="exposure-charts" class="exposure-grid"></div>
         <details id="weight-sources"><summary>权重来源与披露日期</summary><div id="weight-links"></div></details>
         <p class="subtle note">按申赎发生前已公开的基金定期报告估算配置变化。季报个股仅覆盖已披露重仓股。实物申赎可能发生证券划转。</p>
-      </section>
-      <section class="panel" id="funds" aria-labelledby="fund-title">
-        <div class="panel-top"><h2 id="fund-title">14 只 ETF 明细</h2><button id="download" type="button">下载 CSV</button></div>
-        <details><summary>查看基金明细与数据来源</summary>
-          <div class="scroll-table" tabindex="0" role="region" aria-label="ETF 明细，可横向滚动">
-            <table><thead><tr><th>代码 / 基金公司</th><th>指数</th><th>单日</th><th>近 5 日</th><th>近 20 日</th><th>年初至今</th><th>份额变化</th><th>前日规模</th><th>申赎 / 规模</th></tr></thead><tbody id="fund-table"></tbody></table>
-          </div>
-          <p class="subtle note">金额单位为亿元，份额单位为万份。点击代码查看单只基金的历史或本日数据来源。</p>
-        </details>
       </section>
       <section class="panel methods" id="sources" aria-labelledby="sources-title">
         <h2 id="sources-title">数据来源与计算口径</h2>

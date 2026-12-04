@@ -71,6 +71,21 @@ class ObservationsTest(unittest.TestCase):
             self.assertEqual(output["sources"][output["flows"]["510300"][1][5][0]], source)
             db.close()
 
+    def test_weekend_quote_does_not_replace_previous_session(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = database.connect(Path(folder) / "test.sqlite")
+            days = ["2025-11-07", "2025-11-08", "2025-11-10"]
+            source = "https://example.com"
+            database.store(db, "quotes", [(day, "000300", 100, source, "ts") for day in days])
+            database.store(db, "shares", [(day, "510300", 100, source, "ts") for day in days[::2]])
+            database.store(db, "nav", [(day, "510300", 1.0, "", source, "ts") for day in days[::2]])
+            fund = next(fund for fund in universe() if fund["code"] == "510300")
+            output = convert(db, [fund], days[1], days[-1])
+            self.assertEqual(output["previousDate"], days[0])
+            self.assertEqual(output["days"], days[2:])
+            self.assertEqual(output["flows"]["510300"][0][0], 0)
+            db.close()
+
 
 class ExposureTest(unittest.TestCase):
     def test_published_after_date_and_overlapping_stocks(self):

@@ -61,3 +61,10 @@ def store(db, feed, rows):
         f"INSERT INTO {feed} ({', '.join(columns)}) VALUES ({','.join('?' for _ in columns)}) "
         f"ON CONFLICT(day,code) DO UPDATE SET {update} WHERE {changed}", rows,
     )
+
+
+def trading_sessions(db, end, start="0001-01-01"):
+    return [row["day"] for row in db.execute(
+        "SELECT day FROM quotes WHERE code='000300' AND day BETWEEN ? AND ? "
+        "AND strftime('%w', day) BETWEEN '1' AND '5' ORDER BY day", (start, end),
+    )]

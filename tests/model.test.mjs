@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {alignedReturn, completeWindow, historyStart, periodStart, shareHistory, sumFlows} from "../web/model.mjs";
+import {alignedReturn, completeWindow, contrarianSubscription, historyStart, periodStart, shareHistory, sumFlows} from "../web/model.mjs";
 
 const data = {
   days: ["2025-12-31", "2026-01-05", "2026-01-06"],
@@ -43,4 +43,14 @@ test("share history aligns closes, preserves gaps and marks unit conversions", (
   assert.deepEqual(rows[2].shareSource, shareSource);
   delete input.shareLevels;
   assert.equal(shareHistory(input, fund, 0, 2).every(row => row.shares === null), true);
+});
+
+test("flags only a verified share increase on a down index day", () => {
+  assert.equal(contrarianSubscription(1, -.01, "estimated"), true);
+  assert.equal(contrarianSubscription(1, -.01, "confirmed_split_adjusted"), true);
+  assert.equal(contrarianSubscription(1, null, "estimated"), false);
+  assert.equal(contrarianSubscription(null, -1, "estimated"), false);
+  assert.equal(contrarianSubscription(0, -1, "estimated"), false);
+  assert.equal(contrarianSubscription(1, 0, "estimated"), false);
+  assert.equal(contrarianSubscription(1, -1, "unverified_share_conversion"), false);
 });

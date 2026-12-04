@@ -53,12 +53,7 @@ def collect(db, start, end, *, refresh_all=False):
     quote_success = run_feed(db, "quotes", index_jobs, run_at)
     if "000300" not in quote_success:
         raise RuntimeError("official trading calendar unavailable; keep the published snapshot")
-    sessions = [
-        row["day"] for row in db.execute(
-            "SELECT day FROM quotes WHERE code='000300' AND day BETWEEN ? AND ? ORDER BY day",
-            (start, end),
-        )
-    ]
+    sessions = database.trading_sessions(db, end, start)
     if not sessions:
         raise RuntimeError("no verified trading calendar in requested range")
     sse_codes = {fund["code"] for fund in funds if not fund["code"].startswith("15")}

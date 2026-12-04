@@ -1,6 +1,7 @@
-import {DAY_MS, active, alignedReturn, completeWindow, exposure, groupFunds, historyStart,
+import {DAY_MS, active, alignedReturn, completeWindow, contrarianSubscription, exposure, groupFunds, historyStart,
   periodStart, shareHistory, sumFlows} from "./model.mjs";
 import {drawHistory} from "./chart.mjs";
+import {additionAnnouncements, holderFund, holderLimits, reportedHolders} from "./holder-evidence.mjs";
 
 const by = id => document.getElementById(id);
 const number = new Intl.NumberFormat("zh-CN", {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -45,14 +46,17 @@ function btn(text, cb, className, pressed) {
 
 function segments(id, labels, initial, cb) {
   const host = by(id);
-  for (const [key, label] of Object.entries(labels)) {
-    host.append(btn(label, event => {
-      for (const button of host.querySelectorAll("button")) {
-        button.setAttribute("aria-pressed", String(button === event.currentTarget));
-      }
-      cb(key);
-    }, "", key === initial));
+  const buttons = new Map();
+  function select(key) {
+    for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === key));
+    cb(key);
   }
+  for (const [key, label] of Object.entries(labels)) {
+    const button = btn(label, () => select(key), "", key === initial);
+    buttons.set(key, button);
+    host.append(button);
+  }
+  return select;
 }
 
 function tile(label, value, detail, polarity = null, lead = false) {
@@ -235,6 +239,9 @@ function renderHistory() {
 
 function renderShareChart(fund, start) {
   const series = shareHistory(data, fund, start, end);
+  const limits = fund.code === holderFund ? holderLimits : [];
+  for (const row of series) row.holderEvidence = limits.find(item => item.asOf === row.day);
+  by("holder-legend").hidden = !series.some(row => row.holderEvidence);
   const observed = series.filter(row => row.shares != null).length;
   const expected = series.filter(row => active(fund, row.day)).length;
   by("history-coverage").textContent = "份额覆盖 " + observed + " / " + expected
@@ -245,12 +252,41 @@ function renderShareChart(fund, start) {
     const close = row.close == null ? "—" : format(row.close) + " 点";
     by("history-tip").textContent = row.day + " · 场内总份额 " + shares
       + " · 日变动 " + change + (row.conversion ? "（份额折算）" : "")
-      + " · " + fund.group + " " + close + "（" + signed(row.dailyReturn, "%") + "）";
+      + " · " + fund.group + " " + close + "（" + signed(row.dailyReturn, "%") + "）"
+      + (row.contrarian ? " · 逆势申购" : "")
+      + (row.holderEvidence ? " · 截至该日的持仓核验" : "");
     const sources = [];
     if (row.shareSource) sources.push(link("当日份额来源", data.sources[row.shareSource[0]]));
     if (row.indexSource) sources.push(link("当日指数来源", data.sources[row.indexSource[0]]));
     by("history-observation-sources").replaceChildren(...sources);
   }, {showShares: true});
+}
+
+function renderHolderEvidence(openShareHistory) {
+  const initial = Object.values(reportedHolders.holders).reduce((total, units) => total + units, 0);
+  const announcement = node("article", "evidence-item");
+  announcement.append(node("strong", "", "中央汇金公开确认买入"));
+  for (const item of additionAnnouncements) {
+    const line = node("p", "", item.published + " · " + item.summary + " ");
+    line.append(link(item.sourceLabel, item.source));
+    announcement.append(line);
+  }
+  const bounds = node("article", "evidence-item");
+  bounds.append(node("strong", "", holderFund + " · 汇金两家账户持仓减少的时间范围"),
+    node("p", "", reportedHolders.asOf + " 年报列出的中央汇金投资与中央汇金资管合持 "
+      + format(yi(initial)) + " 亿份。年报披露日为 " + reportedHolders.published + "。"));
+  for (const item of holderLimits) {
+    const text = item.asOf + "，" + item.basis + "为 " + format(yi(item.cap))
+      + " 亿份。据此推算，两家合计较年末至少减少约 " + format(yi(initial - item.cap))
+      + " 亿份。" + (item.published ? "中报披露日为 " + item.published + "。" : "");
+    bounds.append(node("p", "", text));
+  }
+  bounds.append(node("p", "subtle", "两次比较均以 2025 年末为起点。图上标示证据截至日，具体交易日、交易方式及各账户的实际变动仍待披露。"));
+  const links = node("div", "source-links");
+  links.append(link("2025 年报第 75 页", reportedHolders.source),
+    ...holderLimits.map(item => link(item.sourceLabel, item.source)));
+  bounds.append(links, btn("在份额图上查看", openShareHistory, "fund-select"));
+  by("holder-evidence-items").replaceChildren(announcement, bounds);
 }
 
 async function getExposure(day) {
@@ -329,18 +365,49 @@ function individual() {
   return data.funds.map(fund => {
     const values = periods.map(key => periodStats([fund.code], periodStart(data.days, end, key), key));
     const row = data.flows[fund.code][end];
-    return {fund, values, row, ratio: row[0] != null && row[2] > 0 ? 100 * row[0] / row[2] : null};
+    const dailyReturn = alignedReturn(data, data.groups[fund.group], end, end);
+    return {fund, values, row, dailyReturn,
+      contrarian: contrarianSubscription(row[1], dailyReturn, row[4]),
+      ratio: row[0] != null && row[2] > 0 ? 100 * row[0] / row[2] : null};
   });
 }
 
 function renderTable() {
   const table = by("fund-table");
+  const rows = individual();
+  if (by("fund-sort").value === "flow") rows.sort((a, b) => (b.row[0] ?? -Infinity) - (a.row[0] ?? -Infinity));
+  const covered = rows.filter(({row}) => row[0] != null).length;
+  const watched = rows.filter(row => row.contrarian).length;
+  by("fund-day").textContent = data.days[end] + " · 净申赎覆盖 " + covered + " / " + rows.length
+    + " 只 · 逆势申购 " + watched + " 只";
   table.replaceChildren();
-  for (const {fund, values, row, ratio} of individual()) {
+  for (const {fund, values, row, dailyReturn, contrarian, ratio} of rows) {
     const tr = table.insertRow();
+    const head = node("th");
+    head.scope = "row";
+    const label = btn(fund.code + " " + fund.manager, () => selectFund(fund.code), "daily-name");
+    const meta = node("span", "daily-meta", fund.group);
+    if (contrarian) meta.append(node("span", "watch-label", "逆势申购"));
+    head.append(label, meta);
+    tr.append(head);
+    for (const [value, unit] of [[yi(row[0]), ""], [yi(row[1]), ""], [dailyReturn, "%"]]) {
+      const cell = tr.insertCell();
+      cell.textContent = signed(value, unit);
+      cell.className = signClass(value);
+    }
+    for (const item of values.slice(1)) {
+      const cell = tr.insertCell(), mark = item.count && (item.count !== item.expected || item.truncated) ? "*" : "";
+      cell.textContent = signed(yi(item.total)) + mark;
+      cell.className = "extended-col " + signClass(item.total);
+      cell.title = item.count + "/" + item.expected + " 基金-交易日";
+    }
+    for (const value of [format(yi(row[2])), signed(ratio, "%")]) {
+      const cell = tr.insertCell();
+      cell.textContent = value;
+      cell.className = "extended-col";
+    }
     const details = node("details");
-    const summary = node("summary", "", fund.code + " " + fund.manager);
-    details.append(summary, btn("查看历史", () => selectFund(fund.code), "fund-select"), " ",
+    details.append(node("summary", "", "来源"),
       link("产品档案", fund.source), document.createElement("br"),
       node("span", "subtle", quality[row[4]] ?? row[4]));
     for (const [index, label] of [[5, "当日份额"], [6, "前日份额"], [7, "当日净值"], [8, "前日净值"]]) {
@@ -350,29 +417,23 @@ function renderTable() {
       a.title = "采集 " + stamp(item[1]) + " / 发布时间 " + stamp(item[2]);
       details.append(" ", a);
     }
-    tr.insertCell().append(details);
-    tr.insertCell().textContent = fund.group;
-    for (const item of values) {
-      const cell = tr.insertCell(), mark = item.count && (item.count !== item.expected || item.truncated) ? "*" : "";
-      cell.textContent = signed(yi(item.total)) + mark;
-      cell.className = signClass(item.total);
-      cell.title = item.count + "/" + item.expected + " 基金-交易日";
-    }
-    tr.insertCell().textContent = signed(row[1] == null ? null : row[1] / 1e4);
-    tr.insertCell().textContent = format(yi(row[2]));
-    tr.insertCell().textContent = signed(ratio, "%");
+    const cell = tr.insertCell();
+    cell.className = "extended-col";
+    cell.append(details);
   }
 }
 
 function downloadCsv() {
   const columns = ["交易日", "基金代码", "公司", "指数", "单日净申赎(元)", "5日净申赎(元)",
     "20日净申赎(元)", "年初以来净申赎(元)", "各区间覆盖(已观测/应有)", "份额变化(份)", "前日规模(元)",
-    "申赎占规模(%)", "质量", "当日份额来源", "当日净值来源", "份额采集时间", "净值采集时间"];
-  const rows = individual().map(({fund, values, row, ratio}) => [data.days[end], fund.code, fund.manager,
+    "申赎占规模(%)", "质量", "当日份额来源", "当日净值来源", "份额采集时间", "净值采集时间",
+    "跟踪指数涨跌(%)", "观察标记"];
+  const rows = individual().map(({fund, values, row, ratio, dailyReturn, contrarian}) => [data.days[end], fund.code, fund.manager,
     fund.group, ...values.map(item => item.total == null ? null : item.total.toFixed(2)),
     values.map(item => item.count + "/" + item.expected + (item.truncated ? "*" : "")).join(" "),
     row[1], row[2], ratio, quality[row[4]], row[5] && data.sources[row[5][0]],
-    row[7] && data.sources[row[7][0]], row[5]?.[1], row[7]?.[1]]);
+    row[7] && data.sources[row[7][0]], row[5]?.[1], row[7]?.[1],
+    dailyReturn?.toFixed(6), contrarian ? "逆势申购" : ""]);
   const quote = value => '"' + String(value ?? "").replaceAll('"','""') + '"';
   const csv = [columns, ...rows].map(row => row.map(quote).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob(["\ufeff", csv], {type: "text/csv;charset=utf-8;"}));
@@ -425,11 +486,16 @@ async function start() {
       renderHistory();
     });
     by("sort").addEventListener("change", renderFlows);
+    by("fund-sort").addEventListener("change", renderTable);
+    by("table-details").addEventListener("click", event => {
+      const expanded = by("daily-table").classList.toggle("expanded");
+      event.currentTarget.setAttribute("aria-expanded", String(expanded));
+    });
     by("exposure-scope").addEventListener("change", renderExposure);
     by("download").addEventListener("click", downloadCsv);
     segments("period", periodLabels, period, key => { period = key; renderFlows(); renderExposure(); });
-    segments("range", historyLabels, range, key => { range = key; renderHistory(); });
-    segments("history-mode", {flow: "净申赎", shares: "场内份额"}, historyMode, key => {
+    const chooseRange = segments("range", historyLabels, range, key => { range = key; renderHistory(); });
+    const chooseMode = segments("history-mode", {flow: "净申赎", shares: "场内份额"}, historyMode, key => {
       historyMode = key;
       indexOptions.disabled = key === "shares";
       const constituents = groupFunds(data, selected);
@@ -438,6 +504,13 @@ async function start() {
         by("selection").value = selected;
       }
       renderHistory();
+    });
+    renderHolderEvidence(() => {
+      selected = holderFund;
+      by("selection").value = selected;
+      chooseRange("12");
+      chooseMode("shares");
+      by("history").scrollIntoView({block: "start"});
     });
     by("market-links").append(link("上海证券交易所", "https://www.sse.com.cn/"),
       link("深圳证券交易所", "https://www.szse.cn/"), link("中证指数", "https://www.csindex.com.cn/"),

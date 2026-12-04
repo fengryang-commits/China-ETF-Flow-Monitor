@@ -9,7 +9,9 @@ An independent online dashboard for daily A-share market flow research. Compare 
 3. Historical chart: select group or fund, 1m/3m/6m/1y/YTD; two vertically aligned panels with shared dates: daily net flow bars and cumulative flow, rebased index level (base 100) separately. Tooltips, date range, missing-data gaps and coverage. Do not sum overlapping cumulative windows; use daily observations.
    The 场内份额 view uses each ETF’s exchange-reported total listed units alongside its tracked index. Inspect a date for the absolute share level, verified adjacent-session change, index close and return, and observation sources. Listed units cover all holders. Named holders are reported as of disclosure periods in fund reports and cannot be inferred from daily unit changes.
 4. Exposure: diverging industry and stock top five inflow/outflow, selectable pool/group. Aggregate overlapping securities by stable identifiers, disclose weight date and coverage. Use actual disclosed weights or valid PCF basket estimates; no fabrication when weights unavailable.
-5. Expandable individual ETF table: code, manager, group, daily/5d/20d/YTD net subscriptions, share changes, prior AUM and flow/AUM. Download CSV. Brief factual interpretation of contrarian flows and rotation. Mobile-first, no more than three main charts by default.
+5. The ETF daily table shows all 14 funds by default with estimated net subscriptions, share changes and tracked-index returns. Additional columns show 5d/20d/YTD, prior AUM, flow/AUM and sources. Export CSV. The 逆势申购 marker requires a verified share increase and negative tracked-index return on the same session.
+
+The history panel links named Huijin disclosures and documented holding bounds for 510300. Report and exchange dates are evidence cutoffs. The reduction lower bound is the combined holdings of the two named entities reported at 2025 year-end less the later maximum supportable by exchange or report data.
 
 ## Universe and data
 `data/funds.json` defines the initial 14 products (8 groups). Confirm each code, manager and index on exchange/fund issuer sources. In particular 563360 is confirmed as 华泰柏瑞中证A500ETF on https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=563360 .
@@ -52,7 +54,7 @@ node --test tests/model.test.mjs
 
 ### 自动更新与故障处理
 
-- GitHub Actions 在上海时间工作日 09:17、13:47、20:43 尝试采集。以官方沪深300历史行情为共同交易日历，仅查询有交易的日期。回查最近 12 个自然日并重试缺口。定期报告权重约一周复查一次，失败目标留到后续运行。
+- GitHub Actions 在上海时间工作日 09:17、13:47、20:43 尝试采集。以官方沪深300历史行情为共同交易日历，排除误报的周末记录。回查最近 12 个自然日并重试缺口。定期报告权重约一周复查一次，失败目标留到后续运行。
 - 新数据必须通过发布检查才替换现有网站。相同数据版本跳过部署。成功发布后将日期和指纹记录到 `data/published.json`，保留发布记录并避免 GitHub 因仓库闲置停用定时任务。采集失败或缺少已发布的观测时保留上次数据并发布延迟提示，Actions 同时标记失败。浏览器也会在数据长时间未更新时显示延迟。
 - 任一时间可从 `Actions → Refresh ETF monitor → Run workflow` 手动运行。Actions 的失败步骤列出来源、日期和基金。构建缓存可重新生成，且首次部署含 259 个已验证交易日的压缩快照。
 - Pages Source 设置为 GitHub Actions。站点通过 HTTPS 提供，尚未专门安排中国大陆网络连通性测试；`dist/` 可按同样方式部署于其他静态 HTTPS 主机。

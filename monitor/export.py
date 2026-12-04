@@ -9,6 +9,7 @@ from decimal import Decimal
 from math import isfinite
 from pathlib import Path
 
+from .database import trading_sessions
 from .exposure import calculate
 from .sources import GROUPS, INDEXES, utc_now
 
@@ -51,7 +52,7 @@ def active(fund, day):
 def convert(db, funds, start, end):
     records = {name: {(row["day"], row["code"]): row for row in db.execute(f"SELECT * FROM {name}")}
                for name in ("shares", "nav", "quotes")}
-    all_days = sorted(day for day, code in records["quotes"] if code == "000300" and day <= end)
+    all_days = trading_sessions(db, end)
     if len(all_days) < 2:
         raise RuntimeError("need at least two verified adjacent sessions")
     first = next((i for i, day in enumerate(all_days) if day >= start), len(all_days))

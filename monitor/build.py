@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import shutil
+from datetime import date
 from pathlib import Path
 
 from .update import ROOT, universe
@@ -15,7 +16,8 @@ def validate(path):
     funds = universe()
     codes = {fund["code"] for fund in funds}
     if (data["schema"] != 1 or set(data["flows"]) != codes or len(data["groups"]) != 8
-            or days != sorted(set(days)) or not days):
+            or days != sorted(set(days)) or not days
+            or any(date.fromisoformat(day).weekday() >= 5 for day in days)):
         raise ValueError("dashboard snapshot does not match the fixed universe and calendar")
     latest = data["latest"]
     if latest < 0 or latest >= len(days):

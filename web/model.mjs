@@ -48,6 +48,11 @@ export function alignedReturn(data, code, from, to) {
   return start > 0 && end > 0 ? (end / start - 1) * 100 : null;
 }
 
+export function contrarianSubscription(change, dailyReturn, quality) {
+  return change > 0 && dailyReturn < 0
+    && (quality === "estimated" || quality === "confirmed_split_adjusted");
+}
+
 export function shareHistory(data, fund, start, end) {
   const indexCode = data.groups[fund.group];
   const quotes = data.quotes[indexCode];
@@ -60,10 +65,11 @@ export function shareHistory(data, fund, start, end) {
     const [close, indexSource] = quotes[i];
     const conversion = Boolean(fund.share_conversions?.[day])
       || ["confirmed_split_adjusted", "unverified_share_conversion"].includes(flow[4]);
+    const change = shares == null ? null : (flow[1] ?? null);
+    const dailyReturn = alignedReturn(data, indexCode, i, i);
     return {day, shares, close, conversion,
-      change: shares == null ? null : (flow[1] ?? null),
+      change, dailyReturn, contrarian: contrarianSubscription(change, dailyReturn, flow[4]),
       index: baseline > 0 && close > 0 ? 100 * close / baseline : null,
-      dailyReturn: alignedReturn(data, indexCode, i, i),
       shareSource: shares == null ? null : flow[5],
       indexSource: close == null ? null : indexSource};
   });
