@@ -39,6 +39,8 @@ A real, working website with same-date verified flow/return comparisons for the 
 
 本仓库保存 14 只基金的静态网页、Python 数据采集和 GitHub Pages 工作流。采集与发布均无需常驻电脑或第三方图表 CDN。[数据核验、来源与覆盖边界](SOURCES.md)
 
+首页的「沪深 300 ETF · 5 日净申赎强度」同时显示金额、占期初规模比例、同期指数涨跌及其余基金的合计。异常以当前窗口开始前的最近 120 个完整 5 日窗口的绝对强度第 95 百分位判定。同向重叠窗口合并，历史图标出异常区间和 510300 持仓披露的可核验截至日。
+
 ```bash
 python3 -m monitor.update
 python3 -m monitor.build --check

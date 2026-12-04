@@ -13,7 +13,7 @@
   <header class="masthead">
     <div class="wrap header-inner">
       <a class="brand" href="./"><span aria-hidden="true">▥</span> A股 ETF 监测</a>
-      <nav aria-label="页面导航"><a href="#flows">流向</a><a href="#funds">ETF 日表</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
+      <nav aria-label="页面导航"><a href="#signals">异动</a><a href="#flows">流向</a><a href="#funds">ETF 日表</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
     </div>
   </header>
   <main id="main" class="wrap">
@@ -32,6 +32,19 @@
     <p id="alert" class="notice" role="alert" hidden></p>
     <div id="dashboard" hidden>
       <section class="metrics" aria-label="交易概览" id="metrics"></section>
+      <section class="panel" id="signals" aria-labelledby="signal-title">
+        <div class="panel-top">
+          <div><h2 id="signal-title">沪深 300 ETF · 5 日净申赎强度</h2><p id="signal-window" class="subtle"></p></div>
+          <a href="#holder-evidence">汇金持仓披露</a>
+        </div>
+        <div class="signal-metrics" id="signal-metrics"></div>
+        <p id="signal-status" class="subtle note"></p>
+        <h3 class="signal-heading">近期异常区间</h3>
+        <div id="signal-events" class="signal-events"></div>
+        <details class="signal-method"><summary>异常判定口径</summary>
+          <p class="subtle">5 日强度＝四只沪深 300 ETF 的 5 个交易日估算净申赎合计 ÷ 区间起始日前一交易日的合计规模。取当前区间开始前已结束的最近 120 个完整 5 日窗口，以强度绝对值的第 95 百分位为阈值。超过阈值且同方向的重叠窗口合并，显示绝对强度最大的窗口，金额与指数回报均按该窗口计算。汇金持仓线以报告等公开披露为依据。</p>
+        </details>
+      </section>
       <section class="panel" id="flows" aria-labelledby="flows-title">
         <div class="panel-top">
           <div><h2 id="flows-title">资金流向 × 指数表现</h2><p id="flow-window" class="subtle"></p></div>
@@ -67,6 +80,7 @@
           <div class="controls"><div id="history-mode" class="segments" role="group" aria-label="历史图表指标"></div><select id="selection" aria-label="选择指数分组或 ETF"></select><div id="range" class="segments" aria-label="历史图表区间"></div></div>
         </div>
         <div id="flow-legend" class="chart-label"><span><i class="key positive"></i>日度净申赎</span><span><i class="key line"></i>区间累计净申赎</span><span class="subtle">亿元</span></div>
+        <div id="signal-legend" class="chart-label" hidden><span><i class="key signal-in"></i>异常净申购</span><span><i class="key signal-out"></i>异常净赎回</span><span><i class="key evidence"></i>510300 持仓核验截至日</span></div>
         <div id="share-legend" class="chart-label" hidden><span><i class="key line"></i>上图 · 场内总份额（亿份）</span><span><i class="key index"></i>下图 · 跟踪指数（基准 100）</span><span><i class="key watch"></i>逆势申购</span><span id="holder-legend" hidden><i class="key evidence"></i>具名持仓核验</span></div>
         <p id="history-tip" class="chart-tip" aria-live="off"></p>
         <div id="history-chart" class="chart" tabindex="0" aria-label="历史日期图，按左右方向键查看数据"></div>

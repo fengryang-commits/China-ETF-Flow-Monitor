@@ -48,6 +48,62 @@ export function alignedReturn(data, code, from, to) {
   return start > 0 && end > 0 ? (end / start - 1) * 100 : null;
 }
 
+export const signalGroup = "沪深300";
+export const signalLookback = 120;
+export const signalPercentile = 95;
+const signalDays = 5;
+
+export function flowSignalWindows(data) {
+  const codes = groupFunds(data, signalGroup);
+  const peers = data.funds.filter(fund => fund.group !== signalGroup).map(fund => fund.code);
+  const index = data.groups[signalGroup];
+  const windows = [];
+  for (let end = 0; end < data.days.length; end++) {
+    const start = end - signalDays + 1;
+    if (start < 0 || !codes.length) {
+      windows.push(null);
+      continue;
+    }
+    const flows = codes.map(code => sumFlows(data, [code], start, end));
+    const count = flows.reduce((sum, row) => sum + row.count, 0);
+    const expected = codes.length * signalDays;
+    const amount = count === expected ? flows.reduce((sum, row) => sum + row.total, 0) : null;
+    const openingAums = codes.map(code => data.flows[code][start][2]);
+    const openingAum = openingAums.every(aum => aum > 0)
+      ? openingAums.reduce((sum, aum) => sum + aum, 0) : null;
+    const strength = amount != null && openingAum != null ? 100 * amount / openingAum : null;
+    const magnitudes = windows.slice(0, start).filter(window => window?.strength != null)
+      .slice(-signalLookback).map(window => Math.abs(window.strength)).sort((a, b) => a - b);
+    const rank = Math.ceil(signalPercentile / 100 * signalLookback) - 1;
+    const threshold = magnitudes.length === signalLookback ? magnitudes[rank] : null;
+    const direction = strength != null && threshold != null && Math.abs(strength) > threshold
+      ? Math.sign(strength) : 0;
+    const peer = sumFlows(data, peers, start, end);
+    windows.push({start, end, amount, strength, threshold, direction, count, expected,
+      aligned: amount ? flows.filter(row => Math.sign(row.total) === Math.sign(amount)).length : null,
+      members: codes.length, indexReturn: alignedReturn(data, index, start, end),
+      peerAmount: peer.count === peer.expected ? peer.total : null});
+  }
+  return windows;
+}
+
+export function flowSignalEvents(windows, asOf) {
+  const events = [], lastByDirection = new Map();
+  for (const window of windows.slice(0, asOf + 1)) {
+    if (!window?.direction) continue;
+    const last = lastByDirection.get(window.direction);
+    if (last && window.start <= last.end) {
+      last.end = window.end;
+      if (Math.abs(window.strength) > Math.abs(last.peak.strength)) last.peak = window;
+    } else {
+      const event = {start: window.start, end: window.end, direction: window.direction, peak: window};
+      events.push(event);
+      lastByDirection.set(window.direction, event);
+    }
+  }
+  return events.sort((a, b) => b.end - a.end);
+}
+
 export function contrarianSubscription(change, dailyReturn, quality) {
   return change > 0 && dailyReturn < 0
     && (quality === "estimated" || quality === "confirmed_split_adjusted");

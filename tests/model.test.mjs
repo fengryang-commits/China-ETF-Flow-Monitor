@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {alignedReturn, completeWindow, contrarianSubscription, historyStart, periodStart, shareHistory, sumFlows} from "../web/model.mjs";
+import {alignedReturn, completeWindow, contrarianSubscription, flowSignalEvents, flowSignalWindows, historyStart,
+  periodStart, shareHistory, signalGroup, sumFlows} from "../web/model.mjs";
 
 const data = {
   days: ["2025-12-31", "2026-01-05", "2026-01-06"],
@@ -53,4 +54,36 @@ test("flags only a verified share increase on a down index day", () => {
   assert.equal(contrarianSubscription(0, -1, "estimated"), false);
   assert.equal(contrarianSubscription(1, 0, "estimated"), false);
   assert.equal(contrarianSubscription(1, -1, "unverified_share_conversion"), false);
+});
+
+test("5-day strength compares only complete windows ending before its start", () => {
+  const days = Array.from({length: 131}, (_, i) => new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10));
+  const input = {days, groups: {[signalGroup]: "index"}, baseline: {index: 100},
+    funds: [{code: "main", group: signalGroup}, {code: "other", group: "other"}],
+    quotes: {index: days.map(() => [100])}, flows: {
+      main: days.map((_, i) => [i === 125 ? 80 : i === 130 ? null : 1, null, 100, 200]),
+      other: days.map(() => [2]),
+    }};
+  const windows = flowSignalWindows(input);
+  assert.equal(windows[127].threshold, null);
+  assert.equal(windows[128].threshold, 5);
+  assert.equal(windows[128].amount, 84);
+  assert.equal(windows[128].strength, 84);
+  assert.equal(windows[128].direction, 1);
+  assert.equal(windows[128].peerAmount, 10);
+  assert.equal(windows[130].count, 4);
+  assert.equal(windows[130].amount, null);
+  assert.equal(windows[130].strength, null);
+  assert.equal(windows[130].direction, 0);
+});
+
+test("merges overlapping windows in the same direction up to the selected date", () => {
+  const windows = Array(16).fill(null);
+  windows[5] = {start: 1, end: 5, direction: 1, strength: 26};
+  windows[8] = {start: 4, end: 8, direction: 1, strength: 30};
+  windows[9] = {start: 5, end: 9, direction: -1, strength: -35};
+  windows[15] = {start: 11, end: 15, direction: 1, strength: 28};
+  assert.deepEqual(flowSignalEvents(windows, 8), [{start: 1, end: 8, direction: 1, peak: windows[8]}]);
+  assert.deepEqual(flowSignalEvents(windows, 15).map(event => [event.start, event.end, event.direction]),
+    [[11, 15, 1], [5, 9, -1], [1, 8, 1]]);
 });

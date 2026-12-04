@@ -32,7 +32,7 @@ function pathFor(points, x, y, breaks) {
   }).join(" ");
 }
 
-export function drawHistory(host, series, onInspect, {showShares = false} = {}) {
+export function drawHistory(host, series, onInspect, {showShares = false, bands = [], initialPoint} = {}) {
   const width = Math.max(246, host.clientWidth);
   const left = 44, right = width - 34;
   const unit = (right - left) / Math.max(series.length, 1);
@@ -48,6 +48,12 @@ export function drawHistory(host, series, onInspect, {showShares = false} = {}) 
   const mainScale = scale(mainLine, 15, 146, !showShares);
   const indexScale = scale(index, 179, 263, false);
   const svg = svgNode("svg", {viewBox: "0 0 " + width + " 294", height: 294, "aria-hidden": "true"});
+  for (const band of bands) {
+    const color = band.direction > 0 ? palette.gain : palette.loss;
+    svg.append(svgNode("rect", {x: left + unit * band.start, y: 15,
+      width: unit * (band.end - band.start + 1), height: 248, fill: color, "fill-opacity": .13,
+      stroke: color, "stroke-opacity": .4, class: "flow-signal-band"}));
+  }
   const line = (x1, y1, x2, y2, stroke, extra = {}) =>
     svg.append(svgNode("line", {x1, y1, x2, y2, stroke, ...extra}));
   const label = (xValue, y, content, extra = {}) =>
@@ -92,22 +98,20 @@ export function drawHistory(host, series, onInspect, {showShares = false} = {}) 
       }
     });
   }
-  if (showShares) {
-    series.forEach((row, i) => {
-      if (row.holderEvidence) {
-        line(x(i), 15, x(i), 263, "#775096",
-          {"stroke-dasharray": "3 3", "class": "holder-chart-mark"});
-        svg.append(svgNode("rect", {x: x(i) - 3.5, y: 8.5, width: 7, height: 7,
-          fill: "#775096", transform: "rotate(45 " + x(i) + " 12)"}));
-      }
-      if (row.contrarian && mainLine[i] != null) {
-        const y = mainScale.y(mainLine[i]);
-        svg.append(svgNode("rect", {x: x(i) - 2.7, y: y - 2.7, width: 5.4, height: 5.4,
-          fill: "#946609", stroke: "#fff", "stroke-width": 1, "class": "contrarian-chart-mark",
-          transform: "rotate(45 " + x(i) + " " + y + ")"}));
-      }
-    });
-  }
+  series.forEach((row, i) => {
+    if (row.holderEvidence) {
+      line(x(i), 15, x(i), 263, "#775096",
+        {"stroke-dasharray": "3 3", "class": "holder-chart-mark"});
+      svg.append(svgNode("rect", {x: x(i) - 3.5, y: 8.5, width: 7, height: 7,
+        fill: "#775096", transform: "rotate(45 " + x(i) + " 12)"}));
+    }
+    if (showShares && row.contrarian && mainLine[i] != null) {
+      const y = mainScale.y(mainLine[i]);
+      svg.append(svgNode("rect", {x: x(i) - 2.7, y: y - 2.7, width: 5.4, height: 5.4,
+        fill: "#946609", stroke: "#fff", "stroke-width": 1, "class": "contrarian-chart-mark",
+        transform: "rotate(45 " + x(i) + " " + y + ")"}));
+    }
+  });
   const ticks = Math.min(series.length, width < 500 ? 3 : 5);
   for (let j = 0; j < ticks; j++) {
     const i = ticks === 1 ? 0 : Math.round(j * (series.length - 1) / (ticks - 1));
@@ -123,7 +127,7 @@ export function drawHistory(host, series, onInspect, {showShares = false} = {}) 
     selected = point;
     marker.setAttribute("x1", x(selected));
     marker.setAttribute("x2", x(selected));
-    onInspect(series[selected]);
+    onInspect(series[selected], selected);
   };
   const inspectPointer = event => {
     const bounds = svg.getBoundingClientRect();
@@ -138,5 +142,5 @@ export function drawHistory(host, series, onInspect, {showShares = false} = {}) 
     inspect(targets[event.key]);
   };
   host.replaceChildren(svg);
-  inspect(series.length - 1);
+  inspect(initialPoint ?? series.length - 1);
 }

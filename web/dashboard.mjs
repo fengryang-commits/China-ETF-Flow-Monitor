@@ -1,5 +1,6 @@
-import {DAY_MS, active, alignedReturn, completeWindow, contrarianSubscription, exposure, groupFunds, historyStart,
-  periodStart, shareHistory, sumFlows} from "./model.mjs";
+import {DAY_MS, active, alignedReturn, completeWindow, contrarianSubscription, exposure, flowSignalEvents,
+  flowSignalWindows, groupFunds, historyStart, periodStart, shareHistory, signalGroup, signalLookback,
+  signalPercentile, sumFlows} from "./model.mjs";
 import {drawHistory} from "./chart.mjs";
 import {additionAnnouncements, holderFund, holderLimits, reportedHolders} from "./holder-evidence.mjs";
 
@@ -20,7 +21,8 @@ const quality = {estimated: "估算", missing_input: "缺份额或净值",
 
 const exposureCache = new Map();
 let requestedExposure = 0;
-let data, end, group = "沪深300", selected = group, period = "1", range = "1", historyMode = "flow";
+let data, end, group = signalGroup, selected = group, period = "1", range = "1", historyMode = "flow";
+let signalWindows, signalEvents, openSignalHistory;
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -82,6 +84,46 @@ function bar(value, max) {
     track.append(fill);
   }
   return track;
+}
+
+const signalLabel = direction => direction > 0 ? "异常净申购" : "异常净赎回";
+const daysLabel = (from, to) => data.days[from] + " 至 " + data.days[to];
+
+function renderSignals() {
+  signalEvents = flowSignalEvents(signalWindows, end);
+  const current = signalWindows[end];
+  by("signal-window").textContent = current ? daysLabel(current.start, end) : data.days[end] + " · 需满 5 个交易日";
+  by("signal-metrics").replaceChildren(
+    tile("估算净申赎 · 亿元", signed(yi(current?.amount)),
+      current ? "覆盖 " + current.count + " / " + current.expected + " 基金-交易日" : "窗口历史不足", current?.amount),
+    tile("占期初规模", signed(current?.strength, "%"),
+      current?.threshold == null ? "需 " + signalLookback + " 个早于本区间的完整窗口"
+        : "历史绝对强度第 " + signalPercentile + " 百分位 " + format(current.threshold) + "%", current?.strength),
+    tile("沪深 300 指数同期涨跌", signed(current?.indexReturn, "%"),
+      "其余 " + (data.funds.length - groupFunds(data, signalGroup).length) + " 只合计 "
+      + (current?.peerAmount == null ? "—" : signed(yi(current.peerAmount), " 亿元")), current?.indexReturn));
+  const status = by("signal-status");
+  if (current?.direction) status.textContent = signalLabel(current.direction) + " · " + current.aligned + " / " + current.members + " 只同向";
+  else if (current?.strength != null && current.threshold != null) status.textContent = "本窗口绝对强度在历史阈值内";
+  else if (current && current.strength == null) status.textContent = "5 日强度待补齐基金申赎或期初规模";
+  else status.textContent = "历史样本尚不足以判定异常";
+
+  const events = signalEvents.slice(0, 5).map(({start, end, direction, peak}) => {
+    const card = node("article", "signal-event");
+    const title = node("h4", signClass(direction), signalLabel(direction));
+    const dates = node("span", "subtle", daysLabel(start, end));
+    const values = node("p", "signal-values " + signClass(direction),
+      signed(yi(peak.amount), " 亿元") + " · " + signed(peak.strength, "%"));
+    const details = node("p", "subtle", "峰值窗口 " + daysLabel(peak.start, peak.end)
+      + " · 指数 " + signed(peak.indexReturn, "%") + " · " + peak.aligned + " / " + peak.members + " 只同向");
+    const peers = node("p", "subtle", "其余 " + (data.funds.length - peak.members) + " 只合计 "
+      + signed(yi(peak.peerAmount), " 亿元"));
+    const open = btn("查看历史图", () => openSignalHistory(peak.end, end), "fund-select");
+    open.setAttribute("aria-label", "查看 " + dates.textContent + " " + title.textContent + " 的历史图");
+    card.append(title, dates, values, details, peers, open);
+    return card;
+  });
+  by("signal-events").replaceChildren(...(events.length ? events : [node("p", "subtle", "截至该交易日，暂无可标记的异常区间。") ]));
 }
 
 function periodStats(codes, start, selectedPeriod) {
@@ -195,7 +237,7 @@ function renderFlows() {
     " * 表示区间或份额覆盖不全；空白值保留为缺失。";
 }
 
-function renderHistory() {
+function renderHistory(inspectDay = null) {
   const fund = data.funds.find(item => item.code === selected);
   const start = historyStart(data.days, end, range);
   const label = fund ? fund.code + " " + fund.manager + " · " + fund.group : selected;
@@ -208,6 +250,8 @@ function renderHistory() {
   by("history-title").textContent = showShares ? "ETF 场内份额 × 指数走势" : "历史资金流 × 指数走势";
   by("flow-legend").hidden = showShares;
   by("share-legend").hidden = !showShares;
+  const showSignals = !showShares && selected === signalGroup;
+  by("signal-legend").hidden = !showSignals;
   by("history-observation-sources").hidden = !showShares;
   if (showShares) {
     renderShareChart(fund, start);
@@ -226,15 +270,22 @@ function renderHistory() {
     observed += daily.count;
     expected += daily.expected;
     return {day, daily: {...daily, value: daily.total}, cumulative: daily.count ? total : null,
+      holderEvidence: showSignals && holderLimits.find(item => item.asOf === day),
       index: baseline > 0 && close > 0 ? 100 * close / baseline : null};
   });
   by("history-coverage").textContent = "覆盖 " + observed + " / " + expected
     + " 基金-交易日。累计线仅叠加已观测申赎，缺失交易日断开；浅色柱表示部分覆盖。指数按区间首个可用收盘重设为 100。";
-  drawHistory(by("history-chart"), series, row => {
+  const bands = showSignals ? signalEvents.filter(event => event.end >= start)
+    .map(event => ({start: Math.max(0, event.start - start), end: event.end - start, direction: event.direction})) : [];
+  drawHistory(by("history-chart"), series, (row, offset) => {
+    const window = showSignals ? signalWindows[start + offset] : null;
     by("history-tip").textContent = row.day + " · 日度 " + signed(yi(row.daily.value)) + " · 累计 "
       + signed(yi(row.cumulative)) + " · 指数 " + format(row.index) + " · 覆盖 "
-      + row.daily.count + "/" + row.daily.expected;
-  });
+      + row.daily.count + "/" + row.daily.expected
+      + (window?.strength != null ? " · 5 日 " + signed(yi(window.amount), " 亿元") + " / " + signed(window.strength, "%") : "")
+      + (window?.direction ? " · " + signalLabel(window.direction) : "")
+      + (row.holderEvidence ? " · 510300 持仓核验截至日" : "");
+  }, {bands, initialPoint: inspectDay == null ? undefined : inspectDay - start});
 }
 
 function renderShareChart(fund, start) {
@@ -446,6 +497,7 @@ function downloadCsv() {
 
 function render() {
   overview();
+  renderSignals();
   renderFlows();
   renderHistory();
   renderExposure();
@@ -459,6 +511,7 @@ async function start() {
     data = await response.json();
     if (data.schema !== 1 || !data.days.length) throw new Error("unsupported dataset");
     end = data.latest;
+    signalWindows = flowSignalWindows(data);
     const sessions = by("session");
     for (let i = data.days.length - 1; i >= 0; i--) sessions.add(new Option(data.days[i], String(i)));
     sessions.value = String(end);
@@ -505,6 +558,20 @@ async function start() {
       }
       renderHistory();
     });
+    openSignalHistory = (peak, eventEnd) => {
+      selected = signalGroup;
+      by("selection").value = selected;
+      if (peak < historyStart(data.days, end, "12")) {
+        end = eventEnd;
+        sessions.value = String(end);
+        render();
+      }
+      chooseRange("12");
+      chooseMode("flow");
+      renderHistory(peak);
+      by("history").scrollIntoView({block: "start"});
+      by("history-chart").focus({preventScroll: true});
+    };
     renderHolderEvidence(() => {
       selected = holderFund;
       by("selection").value = selected;

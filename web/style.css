@@ -111,12 +111,27 @@ footer{padding:.4rem 0 1.3rem;color:var(--muted);font-size:.87rem}
 .key.watch,.key.evidence{width:.62rem;height:.62rem;transform:rotate(45deg);border-radius:1px}
 .key.watch{background:#946609}
 .key.evidence{background:#775096}
+.signal-metrics,.signal-events{display:grid;gap:.7rem}
+.signal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.signal-metrics .metric{background:var(--soft)}
+.signal-events{grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))}
+.signal-heading{margin:.9rem 0 .5rem}
+.signal-event{min-width:0;border:1px solid var(--line);border-radius:8px;padding:.7rem .8rem}
+.signal-event h4{margin:0;font-size:1rem}
+.signal-values{font-size:1.18rem;font-weight:700;font-variant-numeric:tabular-nums;margin:.2rem 0}
+.signal-event button{margin-top:.45rem;font-size:.875rem}
+.signal-method{margin-top:.75rem;border-top:1px solid var(--line)}
+.key.signal-in{background:var(--palepos);border:1px solid var(--positive)}
+.key.signal-out{background:var(--paleneg);border:1px solid var(--negative)}
 #holder-evidence{margin-top:1rem;border-top:1px solid var(--line)}
 .evidence-list{display:grid;gap:.65rem;margin-top:.25rem}
 .evidence-item{padding:.65rem .75rem;background:var(--soft);border-left:3px solid #775096;border-radius:4px;font-size:.89rem}
 .evidence-item p{margin-top:.2rem}
 .evidence-item .source-links{margin-top:.3rem}
 @media(max-width:560px){
+  .signal-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .signal-metrics .metric:last-child{grid-column:1/-1}
+  .signal-metrics .metric{padding:.65rem}
   #daily-table{font-size:.82rem}
   #daily-table td,#daily-table th{padding:.42rem .2rem}
   #daily-table .daily-name{font-size:.82rem}
