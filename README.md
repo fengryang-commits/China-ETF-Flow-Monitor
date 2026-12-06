@@ -41,7 +41,9 @@ A real, working website with same-date verified flow/return comparisons for the 
 
 首页的「沪深 300 ETF · 5 日净申赎强度」同时显示金额、占期初规模比例、同期指数涨跌及其余基金的合计。异常以当前窗口开始前的最近 120 个完整 5 日窗口的绝对强度第 95 百分位判定。同向重叠窗口合并，历史图标出异常区间和 510300 持仓披露的可核验截至日。
 
-「ETF 对照」将沪深 300 收盘点位与所选 ETF 的规模占成分股总市值比例画在同一时间轴上。可选监测的四只合计或单只。分母取中证指数官方日报的「总市值」，核对报告日期和指数收盘，口径为人民币亿元。份额、净值或日报缺失时占比留空。[日报样例](https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/researches/files/zh_CN/csiindexdailyreport20261204.pdf#page=2)
+「ETF 对照」支持沪深 300、创业板指和科创 50。左轴为实际收盘点位，右轴为 ETF 规模占对应指数成分股总市值。可选监测组、当前核验的全部境内被动 ETF 或单只产品。完整清单按中证指数和国证指数的跟踪基金分类核对，剔除联接、LOF、增强及境外基金。历史按已核验上市日期纳入，规模或成分股总市值缺失时占比留空。[数据来源](SOURCES.md)
+
+沪深 300 使用中证指数日度报告回填。创业板指和科创 50 的公开市值接口目前提供最近交易日快照，日常更新逐步积累，图上按可用日期显示。ETF 对照的扩展基金单独计算规模，日表和净申赎信号仍按原有监测池计算。
 
 ```bash
 python3 -m pip install -r requirements.txt

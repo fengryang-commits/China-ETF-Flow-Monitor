@@ -9,6 +9,8 @@
 | [天天基金历史净值](https://fundf10.eastmoney.com/jjlsjz_510300.html) | `f10/lsjz` 每页实际为 20 条，按净值日 `FSRQ` 和未复权单位净值 `DWJZ` 采集，记录分红或折算事件字段。只使用单位净值，遇份额单位可能变化且无已确认比例时停止计算。 |
 | [中证指数](https://www.csindex.com.cn/) 和 [国证指数](https://www.cnindex.com.cn/module/index-detail.html?act_menu=1&indexCode=399006) | 中证官网历史收盘提供 8 条指数，采用沪深300共同交易日。国证官网历史行情提供深证成指与创业板指，其收盘与腾讯证券的抽样值在报价精度内相符。若国证请求失败，按顺序尝试腾讯证券与新浪财经，并保留来源。 |
 | [沪深 300 市场日报](https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/researches/files/zh_CN/csiindexdailyreport20261204.pdf#page=2) | 读取 `000300` 行的成分股总市值，单位为人民币亿元。逐日核验报告封面日期与官网历史收盘。用于估算监测 ETF 的规模占比。初始观测与采集时间见 `data/csi300-market-caps.csv`，后续在交易日更新中采集。 |
+| [上交所科创 50 重点指数数据](https://query.sse.com.cn/commonQuery.do?isPagination=false&sqlId=COMMON_SSE_SJ_SZZS_ZDZSJYBBXXX) 和 [国证指数创业板指市场数据](https://www.cnindex.com.cn/zh_indices/sese/scale/index.html?act_menu=0&index_type=100) | 科创 50 取 `TOTAL_VALUE`，单位万亿元。创业板指取 `totalMarketValue`，单位元，由国证上一交易日接口标记日期。两者都与历史收盘核对，各日快照持续积累。科创 50 另有中证指数单张 2026-11-30 的总市值。 |
+| [中证指数跟踪基金](https://www.csindex.com.cn/csindex-home/index-list/queryByIndexCode/000300) 和 [国证指数跟踪基金](https://www.cnindex.com.cn/info/fund?indexCode=399006&pageNum=1&rows=250) | 对照图使用 2026-12-04 交叉核验的沪深 300、创业板指和科创 50 境内被动 ETF 清单，共 25、15、17 只。逐日用同一日期交易所份额乘单位净值计算规模。全组须在册成员齐备，缺失日期留空。每日核对清单变动并在页面提示。 |
 | [基金定期报告](https://fundf10.eastmoney.com/jjgg_510300_3.html) | 使用天天基金转录的真实报告持仓和行业配置，按相同报告期与公告日期连接。核验 14 只基金的 196 个股票/行业权重快照。报告从披露后首个交易日起用于估算，避免前视。行业按披露一级分类代码，个股按交易所后缀和六位代码合并。 |
 | 同口径市场规模 | 沪深市场统计的范围和估算口径不统一。未确认每日全市场及每个指数的同口径规模分母，保持空值。 |
 

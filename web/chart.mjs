@@ -8,12 +8,12 @@ function svgNode(tag, attrs, text) {
   return element;
 }
 
-function scale(points, top, bottom, includeZero = true) {
+function scale(points, top, bottom, includeZero = true, minPad = 1) {
   const present = points.filter(value => value != null);
   if (includeZero) present.push(0);
   if (!present.length) present.push(100);
   let min = Math.min(...present), max = Math.max(...present);
-  const pad = (max - min) * 0.13 || Math.max(1, Math.abs(max) * .02);
+  const pad = (max - min) * 0.13 || Math.max(minPad, Math.abs(max) * .02);
   min -= pad;
   max += pad;
   return {min, max, y: value => bottom - (value - min) * (bottom - top) / (max - min)};
@@ -131,7 +131,7 @@ export function drawCapComparison(host, series, onInspect) {
     [ratio, true, palette.gain, value => value.toFixed(2) + "%"],
   ]) {
     if (points.every(value => value == null)) continue;
-    const s = scale(points, top, bottom, false);
+    const s = scale(points, top, bottom, false, rightAxis ? .05 : 1);
     for (const fraction of [0, .25, .5, .75, 1]) {
       const value = s.min + (s.max - s.min) * fraction, y = s.y(value);
       if (!rightAxis) svg.append(svgNode("line", {x1: left, y1: y, x2: right, y2: y, stroke: palette.grid}));

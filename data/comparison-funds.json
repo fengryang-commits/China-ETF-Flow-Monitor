@@ -1,0 +1,314 @@
+{
+  "verified_as_of": "2026-12-04",
+  "indexes": {
+    "000300": {
+      "name": "沪深300",
+      "source": "https://www.csindex.com.cn/csindex-home/index-list/queryByIndexCode/000300",
+      "funds": [
+        {
+          "code": "159300",
+          "manager": "富国",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159330",
+          "manager": "东财",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159393",
+          "manager": "万家",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159673",
+          "manager": "鹏华",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159919",
+          "manager": "嘉实",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159925",
+          "manager": "南方",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "510300",
+          "manager": "华泰柏瑞",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510310",
+          "manager": "易方达",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510320",
+          "manager": "中金",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510330",
+          "manager": "华夏",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510350",
+          "manager": "工银瑞信",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510360",
+          "manager": "广发",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510370",
+          "manager": "兴业",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510380",
+          "manager": "国寿安保",
+          "exchange": "SSE"
+        },
+        {
+          "code": "510390",
+          "manager": "平安",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515130",
+          "manager": "博时",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515310",
+          "manager": "汇添富",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515330",
+          "manager": "天弘",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515350",
+          "manager": "民生加银",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515360",
+          "manager": "方正富邦",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515380",
+          "manager": "泰康",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515390",
+          "manager": "华安",
+          "exchange": "SSE"
+        },
+        {
+          "code": "515660",
+          "manager": "国联安",
+          "exchange": "SSE"
+        },
+        {
+          "code": "561930",
+          "manager": "招商",
+          "exchange": "SSE"
+        },
+        {
+          "code": "563520",
+          "manager": "永赢",
+          "exchange": "SSE"
+        }
+      ]
+    },
+    "399006": {
+      "name": "创业板指",
+      "source": "https://www.cnindex.com.cn/info/fund?indexCode=399006&pageNum=1&rows=250",
+      "funds": [
+        {
+          "code": "159205",
+          "manager": "东财",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159247",
+          "manager": "汇添富",
+          "exchange": "SZSE",
+          "listed_on": "2026-02-02",
+          "listing_source": "https://www.szse.cn/www/disclosure/notice/fund/t20260128_618765.html"
+        },
+        {
+          "code": "159808",
+          "manager": "融通",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159810",
+          "manager": "浦银安盛",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159821",
+          "manager": "中银国际证券股份有限公司",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159908",
+          "manager": "博时",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159915",
+          "manager": "易方达",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159948",
+          "manager": "南方",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159952",
+          "manager": "广发",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159956",
+          "manager": "建信",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159957",
+          "manager": "华夏",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159958",
+          "manager": "工银瑞信",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159964",
+          "manager": "平安",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159971",
+          "manager": "富国",
+          "exchange": "SZSE"
+        },
+        {
+          "code": "159977",
+          "manager": "天弘",
+          "exchange": "SZSE"
+        }
+      ]
+    },
+    "000688": {
+      "name": "科创50",
+      "source": "https://www.csindex.com.cn/csindex-home/index-list/queryByIndexCode/000688",
+      "funds": [
+        {
+          "code": "588000",
+          "manager": "华夏",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588040",
+          "manager": "鹏华",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588050",
+          "manager": "工银瑞信",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588060",
+          "manager": "广发",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588080",
+          "manager": "易方达",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588090",
+          "manager": "华泰柏瑞",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588150",
+          "manager": "南方",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588180",
+          "manager": "国联安",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588280",
+          "manager": "华安",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588720",
+          "manager": "中银",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588840",
+          "manager": "万家",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588870",
+          "manager": "汇添富",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588940",
+          "manager": "富国",
+          "exchange": "SSE"
+        },
+        {
+          "code": "588950",
+          "manager": "景顺长城",
+          "exchange": "SSE"
+        },
+        {
+          "code": "589150",
+          "manager": "平安",
+          "exchange": "SSE",
+          "listed_on": "2026-01-06",
+          "listing_source": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2025-12-30/589150_20251230_V7CG.pdf#page=4"
+        },
+        {
+          "code": "589360",
+          "manager": "国泰",
+          "exchange": "SSE",
+          "listed_on": "2026-06-26",
+          "listing_source": "https://etf.sse.com.cn/disclosure/ssenotice/c/c_20260625_10823445.shtml"
+        },
+        {
+          "code": "589850",
+          "manager": "东财",
+          "exchange": "SSE"
+        }
+      ]
+    }
+  }
+}

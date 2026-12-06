@@ -78,15 +78,16 @@
         <div class="panel-top">
           <div><h2 id="cap-title">沪深 300 ETF 规模占比 × 指数点位</h2><p id="cap-window" class="subtle"></p></div>
           <div class="controls">
-            <select id="cap-selection" aria-label="选择沪深 300 ETF"></select>
+            <select id="cap-index" aria-label="ETF 对照指数"></select>
+            <select id="cap-selection" aria-label="选择 ETF 或合计范围"></select>
             <div id="cap-range" class="segments" aria-label="ETF 规模占比图表区间"></div>
           </div>
         </div>
-        <div class="chart-label"><span><i class="key cap-index"></i>左轴 · 沪深 300 收盘点位</span><span><i class="key cap-ratio"></i>右轴 · ETF 规模占成分股总市值（%）</span></div>
+        <div class="chart-label"><span><i class="key cap-index"></i><span id="cap-index-label">左轴 · 沪深 300 收盘点位</span></span><span><i class="key cap-ratio"></i>右轴 · ETF 规模占成分股总市值（%）</span></div>
         <p id="cap-tip" class="chart-tip"></p>
         <div id="cap-chart" class="chart" tabindex="0" aria-label="ETF 占比与指数双轴图，按左右方向键查看数据"></div>
         <p id="cap-coverage" class="subtle note"></p>
-        <p class="subtle note">占比＝所选 ETF 的同日场内总份额 × 单位净值所得规模（多只时加总）÷ 沪深 300 成分股总市值。占比会随份额、净值及成分股市值变化。</p>
+        <p class="subtle note">占比＝所选 ETF 的同日场内总份额 × 单位净值所得规模（多只时加总）÷ 对应指数的成分股总市值。全部范围限沪深交易所上市的被动 ETF。份额、净值和成分股市值都会影响占比。</p>
         <p id="cap-sources" class="source-links"></p>
       </section>
       <section class="panel" id="history" aria-labelledby="history-title">

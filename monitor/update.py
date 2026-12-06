@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import database, market_caps, sources, weights
+from . import comparison, database, market_caps, sources, weights
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKET_ZONE = ZoneInfo("Asia/Shanghai")
@@ -46,7 +46,10 @@ def run_feed(db, name, jobs, run_at, workers=6):
 
 
 def collect(db, start, end, *, refresh_all=False):
-    funds = universe()
+    primary = {fund["code"]: fund for fund in universe()}
+    indexes = comparison.configuration()["indexes"]
+    funds = {fund["code"]: fund for index in indexes.values() for fund in index["funds"]}
+    funds.update(primary)
     run_at = sources.utc_now()
     index_jobs = [(code, sources.trading_index, (code, start, end))
                   for code in sources.INDEXES.values()]
@@ -56,28 +59,35 @@ def collect(db, start, end, *, refresh_all=False):
     sessions = database.trading_sessions(db, end, start)
     if not sessions:
         raise RuntimeError("no verified trading calendar in requested range")
-    sse_codes = {fund["code"] for fund in funds if not fund["code"].startswith("15")}
-    szse_codes = {fund["code"] for fund in funds if fund["code"].startswith("15")}
+    sse_codes = {code for code in funds if not code.startswith("15")}
+    szse_codes = set(funds) - sse_codes
     refresh_since = (datetime.fromisoformat(end).date() - timedelta(days=12)).isoformat()
     stored_shares = {(r["day"], r["code"]) for r in db.execute("SELECT day,code FROM shares")}
     stored_nav = {(r["day"], r["code"]) for r in db.execute("SELECT day,code FROM nav")}
 
     def required_days(code, stored):
-        return [day for day in sessions if refresh_all or day >= refresh_since
-                or (day, code) not in stored]
+        return [day for day in sessions if day >= funds[code].get("listed_on", "")
+                and (refresh_all or day >= refresh_since or (code in primary and (day, code) not in stored))]
 
     missing_sse = {day for code in sse_codes for day in required_days(code, stored_shares)}
     run_feed(db, "shares", [(day, sources.sse_shares, (day, sse_codes))
                             for day in sorted(missing_sse)], run_at, workers=3)
-    szse_jobs = [(f"{code}/{lo}/{hi}", sources.szse_shares, (code, lo, hi))
-                 for code in sorted(szse_codes)
-                 for lo, hi in sources.date_windows(start, end)
-                 if any(lo <= day <= hi for day in required_days(code, stored_shares))]
+    szse_jobs = []
+    for code in sorted(szse_codes):
+        needed = required_days(code, stored_shares)
+        for lo, hi in sources.date_windows(start, end):
+            requested = [day for day in needed if lo <= day <= hi]
+            if requested:
+                szse_jobs.append((f"{code}/{lo}/{hi}", sources.szse_shares, (code, requested[0], requested[-1])))
     run_feed(db, "shares", szse_jobs, run_at, workers=2)
+    latest_day = sessions[-1]
+    observed_latest = {row["code"] for row in db.execute("SELECT code FROM shares WHERE day=?", (latest_day,))}
+    retry = [(f"{code}/{latest_day}", sources.szse_shares, (code, latest_day, latest_day))
+             for code in sorted(szse_codes - observed_latest) if latest_day >= funds[code].get("listed_on", "")]
+    run_feed(db, "shares", retry, run_at, workers=3)
 
     nav_jobs = []
-    for fund in funds:
-        code = fund["code"]
+    for code in funds:
         days = required_days(code, stored_nav)
         for lo, hi in sources.date_windows(start, end, days=90):
             requested = [day for day in days if lo <= day <= hi]
@@ -86,20 +96,24 @@ def collect(db, start, end, *, refresh_all=False):
                                  (code, requested[0], requested[-1])))
     run_feed(db, "nav", nav_jobs, run_at)
 
-    closes = {row["day"]: row["close"] for row in db.execute(
-        "SELECT day, close FROM quotes WHERE code=? AND day BETWEEN ? AND ?",
-        (market_caps.INDEX, start, end),
-    )}
-    stored_caps = {row["day"]: row["report_close"] for row in db.execute(
-        "SELECT day, report_close FROM index_caps WHERE code=?", (market_caps.INDEX,),
+    closes = {index: {} for index in indexes}
+    for row in db.execute("SELECT day, code, close FROM quotes WHERE day BETWEEN ? AND ?", (start, end)):
+        if row["code"] in closes:
+            closes[row["code"]][row["day"]] = row["close"]
+    stored_caps = {(row["day"], row["code"]): row["report_close"] for row in db.execute(
+        "SELECT day, code, report_close FROM index_caps",
     )}
     seeds = [row for row in market_caps.seed_rows()
-             if row[0] not in stored_caps and closes.get(row[0]) == row[3]]
+             if (row[0], row[1]) not in stored_caps and closes[row[1]].get(row[0]) == row[3]]
     database.store(db, "index_caps", seeds)
-    stored_caps.update((row[0], row[3]) for row in seeds)
-    cap_jobs = [(day, market_caps.report, (day, closes[day])) for day in sessions
-                if day in closes and (refresh_all or stored_caps.get(day) != closes[day])]
+    stored_caps.update(((row[0], row[1]), row[3]) for row in seeds)
+    csi_closes = closes[market_caps.INDEX]
+    cap_jobs = [(day, market_caps.report, (day, csi_closes[day])) for day in sessions
+                if day in csi_closes and (refresh_all or stored_caps.get((day, market_caps.INDEX)) != csi_closes[day])]
+    cap_jobs += [(index, fetch, (closes[index],)) for index, fetch in
+                 (("000688", market_caps.star_snapshot), ("399006", market_caps.chinext_snapshot))]
     run_feed(db, "index_caps", cap_jobs, run_at, workers=3)
+    comparison.review_catalogs(db, run_at, indexes)
     return sessions
 
 

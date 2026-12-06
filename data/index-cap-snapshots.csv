@@ -1,0 +1,4 @@
+date,index,total_cap_cny,close,source,retrieved_at
+2026-11-30,000688,5225600000000,1422.0,https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/000688factsheet.pdf#page=1,2026-12-06T16:29:36+00:00
+2026-12-04,000688,5030000000000,1361.08,https://query.sse.com.cn/commonQuery.do?isPagination=false&sqlId=COMMON_SSE_SJ_SZZS_ZDZSJYBBXXX,2026-12-06T16:29:36+00:00
+2026-12-04,399006,6939702377752,2354.0882,https://www.cnindex.com.cn/index/indexList?channelCode=100&rows=100&pageNum=1,2026-12-06T16:29:36+00:00

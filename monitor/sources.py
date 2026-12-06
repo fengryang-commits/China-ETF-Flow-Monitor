@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 
 SSE = "https://query.sse.com.cn/commonQuery.do"
 SZSE = "https://fund.szse.cn/api/report/ShowReport/data"
+SZSE_MARKET = "https://www.szse.cn/api/report/ShowReport/data"
 CSI = "https://www.csindex.com.cn/csindex-home/perf/index-perf"
 CNI = "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat"
 QQ = "https://web.ifzq.gtimg.cn/appstock/app/kline/kline"
@@ -143,10 +144,12 @@ def szse_shares(code, start, end):
     page = 1
     observations = []
     while True:
-        data, source, stamp = payload(
-            SZSE, "https://fund.szse.cn/", SHOWTYPE="JSON", CATALOGID="fund_jjgm",
-            TABKEY="tab1", txtDm=code, txtStart=start, txtEnd=end, PAGENO=page,
-        )
+        params = {"SHOWTYPE": "JSON", "CATALOGID": "fund_jjgm", "TABKEY": "tab1",
+                  "txtDm": code, "txtStart": start, "txtEnd": end, "PAGENO": page}
+        try:
+            data, source, stamp = payload(SZSE, "https://fund.szse.cn/", **params)
+        except (OSError, ValueError):
+            data, source, stamp = payload(SZSE_MARKET, "https://www.szse.cn/", **params)
         report = data[0]
         meta = report["metadata"]
         if meta["catalogid"] != "fund_jjgm" or int(meta["pageno"]) != page:

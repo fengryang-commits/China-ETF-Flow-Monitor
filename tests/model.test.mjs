@@ -57,7 +57,7 @@ test("flags only a verified share increase on a down index day", () => {
 });
 
 test("compares same-date ETF AUM with constituent total cap and preserves gaps", () => {
-  const input = {...data, groups: {[signalGroup]: "index"},
+  const input = {...data, funds: [{code: "1"}, {code: "2"}], groups: {[signalGroup]: "index"},
     indexMarketCaps: {index: [[10000, [0]], [20000, [1]], null]},
     flows: {"1": [[0, 0, 99, 100], [null, null, 100, 180], [2, 2, 180, 200]],
       "2": [[0, 0, 99, 200], [null, null, 200, null], [2, 2, 180, 200]]}};
@@ -66,6 +66,21 @@ test("compares same-date ETF AUM with constituent total cap and preserves gaps",
   assert.deepEqual(group.map(row => row.ratio), [3, null, null]);
   assert.deepEqual(group[0].capSource, [0]);
   assert.deepEqual(etfCapHistory(input, ["1"], 0, 2).map(row => row.ratio), [1, .9, null]);
+});
+
+test("counts only listed ETF members and leaves an incomplete all-ETF window empty", () => {
+  const input = {...data, groups: {[signalGroup]: "index"},
+    indexMarketCaps: {other: [[10000, [0]], [10000, [1]], [10000, [2]]]},
+    quotes: {...data.quotes, other: [[200], [190], [180]]},
+    flows: {"1": [[0, 0, 99, 100], [null, null, 100, 180], [2, 2, 180, 200]]},
+    comparison: {indexes: {other: {funds: [{code: "1"}, {code: "3", listed_on: "2026-01-05"}]}},
+      aum: {"3": [null, null, 120]}},
+  };
+  const rows = etfCapHistory(input, ["1", "3"], 0, 2, "other");
+  assert.deepEqual(rows.map(row => row.expected), [1, 2, 2]);
+  assert.deepEqual(rows.map(row => row.count), [1, 1, 2]);
+  assert.deepEqual(rows.map(row => row.ratio), [1, null, 3.2]);
+  assert.equal(etfCapHistory(input, ["1", "3"], 2, 2, "other", "2026-01-05")[0].ratio, null);
 });
 
 test("5-day strength compares only complete windows ending before its start", () => {

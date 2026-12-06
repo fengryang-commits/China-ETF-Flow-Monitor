@@ -2,15 +2,23 @@
 
 import csv
 import re
+from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from .sources import fetch_bytes
+from .sources import SSE, fetch_bytes, number, payload
 
 INDEX = "000300"
 REPORT_ROOT = ("https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/"
                "researches/files/zh_CN/csiindexdailyreport")
 SEED = Path(__file__).resolve().parents[1] / "data/csi300-market-caps.csv"
+OTHER_SEED = SEED.with_name("index-cap-snapshots.csv")
+CNI_ROOT = "https://www.cnindex.com.cn/"
+CNI_SNAPSHOT = CNI_ROOT + "index/indexList"
+SSE_FOCUS = "COMMON_SSE_SJ_SZZS_ZDZSJYBBXXX"
+STAR_FACTSHEET = ("https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/"
+                  "indices/detail/files/zh_CN/000688factsheet.pdf#page=1")
 REPORT_ROW = re.compile(
     r"^\s*000300\s+沪深\s*300\s+20041231\s+20050408\s+1,?000\s+"
     r"([\d,]+)\s+([\d,]+)\s+([\d,]+\.\d+)\s", re.MULTILINE,
@@ -59,3 +67,45 @@ def seed_rows():
                 day = row["date"]
                 yield (day, INDEX, int(row["total_cap_100m_cny"]) * 100_000_000,
                        float(row["close"]), report_url(day), row["retrieved_at"])
+    if OTHER_SEED.is_file():
+        with OTHER_SEED.open(newline="", encoding="utf-8") as stream:
+            for row in csv.DictReader(stream):
+                yield (row["date"], row["index"], int(row["total_cap_cny"]),
+                       float(row["close"]), row["source"], row["retrieved_at"])
+
+
+def valid_source(index, day, url):
+    if index == INDEX:
+        return url == report_url(day)
+    if index == "399006":
+        return url.startswith(CNI_SNAPSHOT + "?")
+    return index == "000688" and (url == STAR_FACTSHEET or
+                                  url.startswith(SSE + "?") and "sqlId=" + SSE_FOCUS in url)
+
+
+def star_snapshot(closes):
+    data, url, stamp = payload(SSE, "https://www.sse.com.cn/", isPagination="false", sqlId=SSE_FOCUS)
+    matches = [row for row in data["result"] if row["INDEX_CODE"] == "000688" and row["KIND_NUM"] == "50"]
+    if len(matches) != 1:
+        raise ValueError("SSE did not return one STAR 50 constituent market cap snapshot")
+    row = matches[0]
+    day = date.fromisoformat(row["TRADE_DATE"]).isoformat()
+    value = number(row["TOTAL_VALUE"])
+    if day not in closes or value is None or value <= 0 or float(row["CLOSE_POINT"]) != round(closes[day], 2):
+        raise ValueError("STAR 50 capitalization snapshot does not match the recorded close")
+    return [(day, "000688", int(value * 1_000_000_000_000), closes[day], url, stamp)]
+
+
+def chinext_snapshot(closes):
+    trading, _, _ = payload(CNI_ROOT + "index/queryDay", CNI_ROOT)
+    if trading["code"] != 200:
+        raise ValueError("CNI did not confirm the snapshot trading date")
+    day = datetime.fromtimestamp(trading["data"] / 1000, ZoneInfo("Asia/Shanghai")).date().isoformat()
+    data, url, stamp = payload(CNI_SNAPSHOT, CNI_ROOT, channelCode=100, rows=100, pageNum=1)
+    rows = [row for row in data["data"]["rows"] if row["indexcode"] == "399006" and row["samplesize"] == 100]
+    if data["code"] != 200 or len(rows) != 1 or day not in closes:
+        raise ValueError("CNI did not return a verified ChiNext market cap snapshot")
+    close, value = rows[0]["closeingPoint"], number(rows[0]["totalMarketValue"])
+    if value is None or value <= 0 or round(close, 2) != round(closes[day], 2):
+        raise ValueError("ChiNext capitalization snapshot does not match the recorded close")
+    return [(day, "399006", round(value), closes[day], url, stamp)]

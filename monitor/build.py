@@ -5,9 +5,11 @@ import hashlib
 import json
 import shutil
 from datetime import date
+from math import isfinite
 from pathlib import Path
 
-from .market_caps import INDEX, report_url
+from .comparison import configuration
+from .market_caps import valid_source
 from .update import ROOT, universe
 
 
@@ -41,17 +43,27 @@ def validate(path):
     for periods in data["exposure"]["ranks"].values():
         if any(len(series) != len(days) for series in periods.values()):
             raise ValueError("exposure series not aligned to trading calendar")
+    comparison_indexes = set(configuration()["indexes"])
     for code, series in data.get("indexMarketCaps", {}).items():
-        if code != INDEX or len(series) != len(days):
+        if code not in comparison_indexes or len(series) != len(days):
             raise ValueError("index market caps not aligned to the trading calendar")
         for i, value in enumerate(series):
             if value is None:
                 continue
             amount, source = value
-            if (type(amount) is not int or amount <= 0 or amount % 100_000_000
+            if (type(amount) is not int or amount <= 0
                     or not data["quotes"][code][i][0]
-                    or not source or data["sources"][source[0]] != report_url(days[i])):
+                    or not source or not valid_source(code, days[i], data["sources"][source[0]])):
                 raise ValueError("invalid total market capitalization or missing dated report")
+    if "comparison" in data:
+        comparison = data["comparison"]
+        extra = {fund["code"] for entry in comparison["indexes"].values() for fund in entry["funds"]} - codes
+        if set(comparison["indexes"]) != comparison_indexes or set(comparison["aum"]) != extra:
+            raise ValueError("comparison AUM does not match the ETF catalog")
+        for series in comparison["aum"].values():
+            if len(series) != len(days) or any(value is not None and (not isfinite(value) or value <= 0)
+                                               for value in series):
+                raise ValueError("invalid or unaligned comparison AUM")
     return data
 
 
@@ -62,6 +74,11 @@ def fingerprint(data):
     if "indexMarketCaps" in data:
         content["indexMarketCaps"] = {code: [row[0] if row else None for row in rows]
                                        for code, rows in data["indexMarketCaps"].items()}
+    if "comparison" in data:
+        content["comparison"] = {**data["comparison"], "indexes": {
+            code: {key: value for key, value in entry.items() if key != "checkedAt"}
+            for code, entry in data["comparison"]["indexes"].items()
+        }}
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
@@ -80,6 +97,31 @@ def prevent_regression(previous, current):
                     and previous["shareLevels"][code][j] is not None
                     and ("shareLevels" not in current or current["shareLevels"][code][i] is None)):
                 raise ValueError(f"refusing to lose published share levels for {code} on {day}")
+
+
+def retain_published_caps(previous, current):
+    """Keep dated snapshots already published even when rebuilding with a cold cache."""
+    if not previous.get("indexMarketCaps"):
+        return False
+    old_days = {day: i for i, day in enumerate(previous["days"])}
+    caps = current.setdefault("indexMarketCaps", {})
+    sources = {url: i for i, url in enumerate(current["sources"])}
+    merged = False
+    for code, old_series in previous["indexMarketCaps"].items():
+        series = caps.setdefault(code, [None] * len(current["days"]))
+        for i, day in enumerate(current["days"]):
+            old = old_days.get(day)
+            if (series[i] is not None or old is None or old_series[old] is None
+                    or current["quotes"][code][i][0] != previous["quotes"][code][old][0]):
+                continue
+            value, (source_id, retrieved, published) = old_series[old]
+            url = previous["sources"][source_id]
+            if url not in sources:
+                sources[url] = len(current["sources"])
+                current["sources"].append(url)
+            series[i] = [value, [sources[url], retrieved, published]]
+            merged = True
+    return merged
 
 
 def split_for_viewer(data, dist):
@@ -109,10 +151,14 @@ def main():
     shutil.copytree(ROOT / "web", args.dist, dirs_exist_ok=True)
     if args.check:
         data = validate(args.dist / "market.json")
+        merged = False
         if args.previous and args.previous.is_file():
-            prevent_regression(validate(args.previous), data)
+            previous = validate(args.previous)
+            prevent_regression(previous, data)
+            merged = retain_published_caps(previous, data)
         if args.stale:
             data["publicationStatus"] = "delayed"
+        if args.stale or merged:
             (args.dist / "market.json").write_text(
                 json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
             )

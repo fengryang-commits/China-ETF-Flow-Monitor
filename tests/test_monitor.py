@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from monitor import database
+from monitor.build import retain_published_caps
 from monitor.exposure import calculate
 from monitor.export import convert, estimate
 from monitor.sources import normalize_shares
@@ -85,6 +86,19 @@ class ObservationsTest(unittest.TestCase):
             self.assertEqual(output["days"], days[2:])
             self.assertEqual(output["flows"]["510300"][0][0], 0)
             db.close()
+
+    def test_keeps_dated_snapshot_on_cache_miss_only_when_close_agrees(self):
+        old = {"days": ["2026-12-03", "2026-12-04"], "sources": ["cap-source"],
+               "quotes": {"399006": [[2400], [2300]]},
+               "indexMarketCaps": {"399006": [[740000, [0, "retrieved", None]],
+                                              [700000, [0, "retrieved", None]]]}}
+        snapshot = {"days": old["days"], "sources": ["quote-source"],
+                    "quotes": {"399006": [[2400], [2310]]},
+                    "indexMarketCaps": {"399006": [None, None]}}
+        self.assertTrue(retain_published_caps(old, snapshot))
+        self.assertEqual(snapshot["sources"], ["quote-source", "cap-source"])
+        self.assertEqual(snapshot["indexMarketCaps"]["399006"], [[740000, [1, "retrieved", None]], None])
+        self.assertFalse(retain_published_caps(old, snapshot))
 
 
 class ExposureTest(unittest.TestCase):

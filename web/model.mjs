@@ -53,17 +53,21 @@ export const signalLookback = 120;
 export const signalPercentile = 95;
 const signalDays = 5;
 
-export function etfCapHistory(data, codes, start, end) {
-  const indexId = data.groups[signalGroup];
+export function etfCapHistory(data, codes, start, end, indexId = data.groups[signalGroup], rosterCutoff = null) {
   const caps = data.indexMarketCaps?.[indexId];
+  const catalog = data.comparison?.indexes[indexId]?.funds ?? [];
+  const funds = codes.map(code => catalog.find(fund => fund.code === code)
+    ?? data.funds?.find(fund => fund.code === code) ?? {code});
   return data.days.slice(start, end + 1).map((day, offset) => {
     const i = start + offset;
     const [close, indexSource] = data.quotes[indexId][i];
     const [totalCap, capSource] = caps?.[i] ?? [];
-    const aums = codes.map(code => data.flows[code][i][3]).filter(value => value > 0);
-    const aum = codes.length && aums.length === codes.length
+    const members = funds.filter(fund => active(fund, day));
+    const aums = members.map(({code}) => data.flows[code]?.[i][3] ?? data.comparison?.aum[code]?.[i])
+      .filter(value => value > 0);
+    const aum = members.length && aums.length === members.length && (!rosterCutoff || day <= rosterCutoff)
       ? aums.reduce((sum, value) => sum + value, 0) : null;
-    return {day, close, aum, totalCap, capSource, indexSource,
+    return {day, close, aum, totalCap, capSource, indexSource, count: aums.length, expected: members.length,
       ratio: aum != null && totalCap > 0 ? 100 * aum / totalCap : null};
   });
 }
