@@ -58,7 +58,7 @@ jobs:
             gzip -dc data/initial-market.json.gz > dist/market.json
           fi
           if [ "$GITHUB_EVENT_NAME" = push ] &&
-             python -c 'import json,sys; d=json.load(open("dist/market.json")); sys.exit("shareLevels" in d and d.get("publicationStatus") != "delayed")'; then
+             python -c 'import json,sys; d=json.load(open("dist/market.json")); sys.exit("shareLevels" in d and any(d.get("indexMarketCaps", {}).get("000300", [])) and d.get("publicationStatus") != "delayed")'; then
             printf 'needs_refresh=true\n' >> "$GITHUB_OUTPUT"
           fi
       - name: Restore observations
