@@ -140,17 +140,20 @@ export function drawCapComparison(host, series, onInspect) {
     }
     addLine(svg, points, x, s.y, color);
   }
-  inspectChart(host, svg, series, onInspect, {width, left, right, top, bottom});
+  const years = Date.parse(series.at(-1).day) - Date.parse(series[0].day) > 366 * 86400000;
+  inspectChart(host, svg, series, onInspect, {width, left, right, top, bottom,
+    tickLabel: years ? day => day.slice(0, 7) : undefined});
 }
 
-function inspectChart(host, svg, series, onInspect, {width, left, right, top, bottom, initialPoint}) {
+function inspectChart(host, svg, series, onInspect, {width, left, right, top, bottom, initialPoint,
+  tickLabel = day => day.slice(5)}) {
   const unit = (right - left) / series.length;
   const x = i => left + unit * (i + .5);
   const ticks = Math.min(series.length, width < 500 ? 3 : 5);
   for (let j = 0; j < ticks; j++) {
     const i = ticks === 1 ? 0 : Math.round(j * (series.length - 1) / (ticks - 1));
     const tickX = Math.min(right + 7, Math.max(left - 4, x(i)));
-    svg.append(svgNode("text", {x: tickX, y: bottom + 23, "text-anchor": "middle"}, series[i].day.slice(5)));
+    svg.append(svgNode("text", {x: tickX, y: bottom + 23, "text-anchor": "middle"}, tickLabel(series[i].day)));
   }
   const marker = svgNode("line", {y1: top, y2: bottom, stroke: palette.axis, "stroke-dasharray": "4 3"});
   svg.append(marker);

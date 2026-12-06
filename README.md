@@ -45,6 +45,8 @@ A real, working website with same-date verified flow/return comparisons for the 
 
 沪深 300 使用中证指数日度报告回填。创业板指和科创 50 的公开市值接口目前提供最近交易日快照，日常更新逐步积累，图上按可用日期显示。ETF 对照的扩展基金单独计算规模，日表和净申赎信号仍按原有监测池计算。
 
+对照图区间可选 5 年和 15 年。沪深 300 与创业板指的收盘从 2011 年 12 月开始，科创 50 从 2019 年 12 月 31 日基日开始。沪深 300 的四只监测基金及其单只选项还覆盖 2022 年 12 月至 2025 年 10 月的已核验月末占比。对照图按需加载长历史，发布时把新增收盘和可核验占比加入归档。
+
 ```bash
 python3 -m pip install -r requirements.txt
 python3 -m monitor.update

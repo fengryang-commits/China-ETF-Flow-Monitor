@@ -1,4 +1,4 @@
-import {DAY_MS, active, alignedReturn, completeWindow, contrarianSubscription, etfCapHistory, exposure, flowSignalEvents,
+import {DAY_MS, active, alignedReturn, archivedCapHistory, completeWindow, contrarianSubscription, etfCapHistory, exposure, flowSignalEvents,
   flowSignalWindows, groupFunds, historyStart, periodStart, shareHistory, signalGroup, signalLookback,
   signalPercentile, sumFlows} from "./model.mjs";
 import {drawCapComparison, drawHistory} from "./chart.mjs";
@@ -14,6 +14,7 @@ const yi = value => value == null ? null : value / 1e8;
 const signClass = value => value > 0 ? "positive" : value < 0 ? "negative" : "";
 const periodLabels = {"1": "单日", "5": "近 5 日", "20": "近 20 日", ytd: "年初至今"};
 const historyLabels = {"1": "1 个月", "3": "3 个月", "6": "6 个月", "12": "1 年", ytd: "年初至今"};
+const capHistoryLabels = {...historyLabels, "60": "5 年", "180": "15 年"};
 const stamp = value => value ? clock.format(Date.parse(value)) : "未披露";
 const quality = {estimated: "估算", missing_input: "缺份额或净值",
   outside_membership: "未上市或未纳入", unverified_share_conversion: "份额折算待核",
@@ -24,6 +25,7 @@ let requestedExposure = 0;
 let data, end, group = signalGroup, selected = group, period = "1", range = "1", historyMode = "flow";
 let signalWindows, signalEvents, openSignalHistory;
 let capIndexes, capRange = "12";
+let comparisonHistory, historyRequest;
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -137,6 +139,26 @@ function setCapFunds() {
   scope.value = index.name === signalGroup || !index.source ? "monitored" : "all";
 }
 
+async function selectCapRange(range) {
+  capRange = range;
+  renderCapComparison();
+  if (!(Number(range) > 12) || comparisonHistory || historyRequest) return;
+  by("cap-coverage").textContent += " · 正在读取长周期历史";
+  try {
+    historyRequest = fetch("./comparison-history.json", {cache: "no-cache"}).then(response => {
+      if (!response.ok) throw new Error("comparison archive " + response.status);
+      return response.json();
+    });
+    comparisonHistory = await historyRequest;
+    renderCapComparison();
+  } catch (error) {
+    if (Number(capRange) > 12) by("cap-coverage").textContent += " · 长周期数据暂未载入，重新选择区间可重试";
+    console.error(error);
+  } finally {
+    historyRequest = null;
+  }
+}
+
 function renderCapComparison() {
   const indexId = by("cap-index").value;
   const index = capIndexes[indexId];
@@ -146,18 +168,24 @@ function renderCapComparison() {
   const rosterCutoff = selected === "all" && index.catalogChanged
     ? index.checkedAt?.slice(0, 10) ?? data.comparison.asOf : null;
   const start = historyStart(data.days, end, capRange);
-  const series = etfCapHistory(data, codes, start, end, indexId, rosterCutoff);
+  let series = etfCapHistory(data, codes, start, end, indexId, rosterCutoff);
+  if (Number(capRange) > 12 && comparisonHistory) {
+    series = archivedCapHistory(comparisonHistory[indexId], codes, selected, data.days[start]).concat(series);
+    series = series.slice(historyStart(series.map(row => row.day), series.length - 1, capRange));
+  }
   const covered = series.filter(row => row.ratio != null);
   const capName = index.name === signalGroup ? "沪深 300" : index.name === "科创50" ? "科创 50" : index.name;
   by("cap-title").textContent = capName + " ETF 规模占比 × 指数点位";
   by("cap-index-label").textContent = "左轴 · " + capName + " 收盘点位";
-  by("cap-window").textContent = daysLabel(start, end);
+  by("cap-window").textContent = series[0].day + " 至 " + series.at(-1).day;
   let coverage = covered.length
     ? "占比覆盖 " + covered.length + " / " + series.length + " 个交易日 · 最新可算 " + covered.at(-1).day
     : "所选区间没有可计算占比的同日 ETF 规模和成分股总市值";
+  if (Number(capRange) > 12 && covered.length) coverage += " · 最早可算 " + covered[0].day;
   if (covered.length < series.length) {
     coverage += " · 成分股总市值 " + series.filter(row => row.totalCap != null).length + " / " + series.length + " 日";
   }
+  if (series.some(row => row.monthEnd && row.ratio != null)) coverage += " · 早期占比为已核验的月末观测";
   if (selected === "all") coverage += rosterCutoff ? " · 跟踪基金清单有变动，待核对" : " · 清单核对至 "
     + (index.checkedAt?.slice(0, 10) ?? data.comparison.asOf);
   by("cap-coverage").textContent = coverage;
@@ -166,11 +194,14 @@ function renderCapComparison() {
       + " · ETF 规模占比 " + (row.ratio == null ? "—" : row.ratio.toFixed(indexId === "000688" ? 2 : 3) + "%")
       + " · ETF 规模 " + (row.aum == null ? "—" : format(yi(row.aum)) + " 亿元")
       + " · 成分股总市值 " + (row.totalCap == null ? "—" : format(row.totalCap / 1e12) + " 万亿元")
-      + (codes.length > 1 ? " · ETF 覆盖 " + row.count + " / " + row.expected + " 只" : "");
+      + (codes.length > 1 && row.expected ? " · ETF 覆盖 " + row.count + " / " + row.expected + " 只" : "")
+      + (row.monthEnd && row.ratio != null ? " · 月末观测" : "");
     const links = [];
-    if (row.capSource) links.push(link("当日成分股总市值", data.sources[row.capSource[0]] +
+    const capUrl = row.capUrl ?? (row.capSource && data.sources[row.capSource[0]]);
+    const indexUrl = row.indexUrl ?? (row.indexSource && data.sources[row.indexSource[0]]);
+    if (capUrl) links.push(link("当日成分股总市值", capUrl +
       (index.name === signalGroup ? "#page=2" : "")));
-    if (row.indexSource) links.push(link("当日指数来源", data.sources[row.indexSource[0]]));
+    if (indexUrl) links.push(link("当日指数来源", indexUrl));
     if (index.source) links.push(link("跟踪 ETF 清单来源", index.source));
     by("cap-sources").replaceChildren(...links);
   });
@@ -601,7 +632,7 @@ async function start() {
     setCapFunds();
     capIndex.addEventListener("change", () => { setCapFunds(); renderCapComparison(); });
     by("cap-selection").addEventListener("change", renderCapComparison);
-    segments("cap-range", historyLabels, capRange, key => { capRange = key; renderCapComparison(); });
+    segments("cap-range", data.hasComparisonHistory ? capHistoryLabels : historyLabels, capRange, selectCapRange);
     by("table-details").addEventListener("click", event => {
       const expanded = by("daily-table").classList.toggle("expanded");
       event.currentTarget.setAttribute("aria-expanded", String(expanded));

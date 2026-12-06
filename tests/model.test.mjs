@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {alignedReturn, completeWindow, contrarianSubscription, etfCapHistory, flowSignalEvents, flowSignalWindows, historyStart,
+import {alignedReturn, archivedCapHistory, completeWindow, contrarianSubscription, etfCapHistory, flowSignalEvents, flowSignalWindows, historyStart,
   periodStart, shareHistory, signalGroup, sumFlows} from "../web/model.mjs";
 
 const data = {
@@ -81,6 +81,16 @@ test("counts only listed ETF members and leaves an incomplete all-ETF window emp
   assert.deepEqual(rows.map(row => row.count), [1, 1, 2]);
   assert.deepEqual(rows.map(row => row.ratio), [1, null, 3.2]);
   assert.equal(etfCapHistory(input, ["1", "3"], 2, 2, "other", "2026-01-05")[0].ratio, null);
+});
+
+test("monthly observations can support monitored ETFs while requiring a complete census for all ETFs", () => {
+  const archive = {source: "index", quotes: [["2022-12-30", 3800], ["2023-01-03", 3810], ["2023-01-04", 3820]],
+    snapshots: {"2022-12-30": {cap: 10000, source: "report", monthEnd: true, aums: {"1": 350, "2": 150}},
+      "2023-01-04": {cap: 10000, source: "report", members: ["1", "2", "3"], aums: {"1": 350, "2": 150, "3": 50}}}};
+  const before = "2023-01-05";
+  assert.deepEqual(archivedCapHistory(archive, ["1", "2"], "monitored", before).map(row => row.ratio), [5, null, 5]);
+  assert.deepEqual(archivedCapHistory(archive, ["1", "2"], "all", before).map(row => row.ratio), [null, null, 5.5]);
+  assert.equal(archivedCapHistory(archive, ["1"], "single", "2023-01-04").length, 2);
 });
 
 test("5-day strength compares only complete windows ending before its start", () => {

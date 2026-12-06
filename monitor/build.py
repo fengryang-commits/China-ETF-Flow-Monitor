@@ -9,6 +9,7 @@ from math import isfinite
 from pathlib import Path
 
 from .comparison import configuration
+from .comparison_history import build_history
 from .market_caps import valid_source
 from .update import ROOT, universe
 
@@ -127,6 +128,12 @@ def retain_published_caps(previous, current):
 def split_for_viewer(data, dist):
     metadata = data.copy()
     exposure = metadata.pop("exposure")
+    history = metadata.pop("comparisonHistory", None)
+    if history is not None:
+        (dist / "comparison-history.json").write_text(
+            json.dumps(history, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+        )
+        metadata["hasComparisonHistory"] = True
     metadata["exposureDisclosures"] = exposure["disclosures"]
     (dist / "dashboard.json").write_text(
         json.dumps(metadata, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
@@ -151,17 +158,17 @@ def main():
     shutil.copytree(ROOT / "web", args.dist, dirs_exist_ok=True)
     if args.check:
         data = validate(args.dist / "market.json")
-        merged = False
+        previous = None
         if args.previous and args.previous.is_file():
             previous = validate(args.previous)
             prevent_regression(previous, data)
-            merged = retain_published_caps(previous, data)
+            retain_published_caps(previous, data)
         if args.stale:
             data["publicationStatus"] = "delayed"
-        if args.stale or merged:
-            (args.dist / "market.json").write_text(
-                json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
-            )
+        data["comparisonHistory"] = build_history(data, previous)
+        (args.dist / "market.json").write_text(
+            json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+        )
         split_for_viewer(data, args.dist)
         version = {"date": data["days"][data["latest"]], "fingerprint": fingerprint(data)}
         if data.get("publicationStatus") == "delayed":

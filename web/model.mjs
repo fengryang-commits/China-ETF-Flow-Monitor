@@ -72,6 +72,21 @@ export function etfCapHistory(data, codes, start, end, indexId = data.groups[sig
   });
 }
 
+export function archivedCapHistory(history, codes, scope, before) {
+  if (!history) return [];
+  return history.quotes.filter(([day]) => day < before).map(([day, close]) => {
+    const snapshot = history.snapshots[day];
+    const members = scope === "all" ? snapshot?.members ?? [] : codes;
+    const aums = members.map(code => snapshot?.aums[code]).filter(value => value > 0);
+    const aum = members.length && aums.length === members.length
+      ? aums.reduce((sum, value) => sum + value, 0) : null;
+    const totalCap = snapshot?.cap ?? null;
+    return {day, close, aum, totalCap, indexUrl: history.source, capUrl: snapshot?.source,
+      count: aums.length, expected: members.length, monthEnd: Boolean(snapshot?.monthEnd),
+      ratio: aum != null && totalCap > 0 ? 100 * aum / totalCap : null};
+  });
+}
+
 export function flowSignalWindows(data) {
   const codes = groupFunds(data, signalGroup);
   const peers = data.funds.filter(fund => fund.group !== signalGroup).map(fund => fund.code);
