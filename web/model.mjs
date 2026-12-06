@@ -76,12 +76,16 @@ export function archivedCapHistory(history, codes, scope, before) {
   if (!history) return [];
   return history.quotes.filter(([day]) => day < before).map(([day, close]) => {
     const snapshot = history.snapshots[day];
-    const members = scope === "all" ? snapshot?.members ?? [] : codes;
+    const members = scope === "all" ? snapshot?.members ?? []
+      : codes.filter(code => day >= (history.listed?.[code] ?? ""));
     const aums = members.map(code => snapshot?.aums[code]).filter(value => value > 0);
     const aum = members.length && aums.length === members.length
       ? aums.reduce((sum, value) => sum + value, 0) : null;
     const totalCap = snapshot?.cap ?? null;
     return {day, close, aum, totalCap, indexUrl: history.source, capUrl: snapshot?.source,
+      aumMonthly: aum != null && members.some(code => snapshot?.monthlyAum?.includes(code)),
+      aumSources: members.filter(code => snapshot?.aumSources?.[code])
+        .map(code => [code, snapshot.aumSources[code]]),
       count: aums.length, expected: members.length, monthEnd: Boolean(snapshot?.monthEnd),
       ratio: aum != null && totalCap > 0 ? 100 * aum / totalCap : null};
   });

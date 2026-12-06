@@ -15,6 +15,12 @@
 | [基金定期报告](https://fundf10.eastmoney.com/jjgg_510300_3.html) | 使用天天基金转录的真实报告持仓和行业配置，按相同报告期与公告日期连接。核验 14 只基金的 196 个股票/行业权重快照。报告从披露后首个交易日起用于估算，避免前视。行业按披露一级分类代码，个股按交易所后缀和六位代码合并。 |
 | 同口径市场规模 | 沪深市场统计的范围和估算口径不统一。未确认每日全市场及每个指数的同口径规模分母，保持空值。 |
 
+## 监测 ETF 历史规模
+
+七只监测 ETF 的规模用交易所场内份额乘同日未复权单位净值。沪市历史按月取样，保留上市日。深市使用可获取的日频份额，早期月报份额对应的日期以月内倒数第二个交易日单位净值逐条核对。归档保存每笔规模估算、采集时间、份额和净值来源。虚线上每个观测点对应一个实际有数据的交易日。[上交所 ETF 历史规模](https://www.sse.com.cn/assortment/fund/list/etfinfo/scale/) · [深交所 ETF 统计月报样例](https://www.szse.cn/market/periodical/documents/P020180328477577679027.html) · [深交所基金专区](https://fund.szse.cn/) · [单位净值历史](https://fundf10.eastmoney.com/jjlsjz_159915.html)
+
+`data/monitored-etf-history.csv.gz` 可通过 `python3 -m monitor.backfill_comparison --shanghai-monthly --cache /tmp/etf-history.sqlite --output /tmp/monitored-etf-history.csv.gz` 复核。命令缓存交易所已返回的记录，重复运行时继续检查失败的查询。
+
 ## 独立交叉核对
 
 - 2026-12-01 至 2026-12-02，510300 基金份额从 5,610,288.77 万份变为 5,562,408.77 万份。前日单位净值 4.1591 元，推算净赎回 19.91 亿元。上交所基金档案显示相同份额；新浪独立列报当日单位净值 4.1529 元。[上交所 510300 档案](https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=510300) · [新浪历史净值](https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=510300)

@@ -96,6 +96,18 @@ test("monthly observations can support monitored ETFs while requiring a complete
   assert.equal(archivedCapHistory(archive, ["1"], "single", "2023-01-04").length, 2);
 });
 
+test("historical monitored totals require only listed members and preserve the observation cadence", () => {
+  const archive = {source: "index", quotes: [["2012-05-30", 2700], ["2012-05-31", 2680], ["2013-03-25", 2580]],
+    listed: {"1": "2012-05-28", "2": "2013-03-25"}, snapshots: {
+      "2012-05-30": {aums: {"1": 150}, monthlyAum: ["1"], aumSources: {"1": ["shares", "nav"]}},
+      "2013-03-25": {aums: {"1": 200}}}};
+  const rows = archivedCapHistory(archive, ["1", "2"], "monitored", "2013-03-26");
+  assert.deepEqual(rows.map(row => row.aum), [150, null, null]);
+  assert.deepEqual(rows.map(row => row.aumMonthly), [true, false, false]);
+  assert.deepEqual(rows[0].aumSources, [["1", ["shares", "nav"]]]);
+  assert.deepEqual(archivedCapHistory(archive, ["1", "2"], "all", "2013-03-26").map(row => row.aum), [null, null, null]);
+});
+
 test("5-day strength compares only complete windows ending before its start", () => {
   const days = Array.from({length: 131}, (_, i) => new Date(Date.UTC(2026, 0, i + 1)).toISOString().slice(0, 10));
   const input = {days, groups: {[signalGroup]: "index"}, baseline: {index: 100},

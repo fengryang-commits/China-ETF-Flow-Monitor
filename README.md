@@ -47,6 +47,8 @@ A real, working website with same-date verified flow/return comparisons for the 
 
 对照图区间可选 5 年和 15 年。沪深 300 与创业板指的收盘从 2011 年 12 月开始，科创 50 从 2019 年 12 月 31 日基日开始。沪深 300 的四只监测基金及其单只选项还覆盖 2022 年 12 月至 2025 年 10 月的已核验月末占比。对照图按需加载长历史，发布时分别归档新增收盘、可核验的 ETF 规模和成分股总市值。
 
+15 年区间内选择「监测的 ETF」与右轴「ETF 规模（亿元）」可查看七只监测基金的上市以来规模。历史沪市份额按月取样，深市保留可获取的日频份额并以早期交易所月报补充。虚线连接实际月度观测，鼠标或方向键查看各点日期与来源。当日合计覆盖当天已上市的全部监测 ETF。占比仍要求同日成分股总市值。[历史数据来源](SOURCES.md)
+
 ```bash
 python3 -m pip install -r requirements.txt
 python3 -m monitor.update

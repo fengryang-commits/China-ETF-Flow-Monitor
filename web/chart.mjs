@@ -140,6 +140,20 @@ export function drawCapComparison(host, series, onInspect, {showAum = false} = {
       svg.append(svgNode("text", {x: rightAxis ? right + 6 : left - 6, y: y + 4,
         "text-anchor": rightAxis ? "start" : "end", style: "fill:" + color}, format(value)));
     }
+    if (rightAxis && showAum) {
+      const segments = [];
+      let previous = null;
+      points.forEach((value, i) => {
+        if (value == null) return;
+        if (previous != null && i > previous + 1 && (series[i].aumMonthly || series[previous].aumMonthly)
+            && Date.parse(series[i].day) - Date.parse(series[previous].day) <= 38 * 86400000) {
+          segments.push(`M${x(previous)} ${s.y(points[previous])}L${x(i)} ${s.y(value)}`);
+        }
+        previous = i;
+      });
+      if (segments.length) svg.append(svgNode("path", {d: segments.join(" "), fill: "none",
+        stroke: color, "stroke-width": 1.5, "stroke-dasharray": "4 3", class: "monthly-aum-line"}));
+    }
     addLine(svg, points, x, s.y, color);
   }
   const years = Date.parse(series.at(-1).day) - Date.parse(series[0].day) > 366 * 86400000;

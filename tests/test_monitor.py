@@ -1,6 +1,8 @@
+import gzip
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from monitor import database
 from monitor.build import retain_published_caps
@@ -118,6 +120,27 @@ class ObservationsTest(unittest.TestCase):
         snapshot["indexMarketCaps"] = {}
         retained = build_history(snapshot, {"comparisonHistory": archive})
         self.assertEqual(retained["399006"]["snapshots"], records)
+
+
+    def test_imports_only_dated_backfill_for_listed_monitored_funds(self):
+        data = {"days": ["2026-12-04"], "latest": 0,
+                "quotes": {code: [[2300, None]] for code in ("000300", "399006", "000688")},
+                "groups": {"创业板指": "399006"},
+                "funds": [{"code": "159915", "group": "创业板指", "listed_on": "2011-12-09"}]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "backfill.csv.gz"
+            with gzip.open(path, "wt", encoding="utf-8") as stream:
+                stream.write("date,fund_code,aum_cny,share_url,nav_url,retrieved_at,frequency\n"
+                             "2011-12-08,159915,200,shares,nav,retrieved,monthly\n"
+                             "2011-12-29,159915,300,shares,nav,retrieved,monthly\n"
+                             "2011-12-29,159919,400,shares,nav,retrieved,monthly\n")
+            with patch("monitor.comparison_history.SIZE_ARCHIVE", path):
+                archive = build_history(data)["399006"]
+        self.assertNotIn("2011-12-08", archive["snapshots"])
+        self.assertEqual(archive["snapshots"]["2011-12-29"], {
+            "members": [], "aums": {"159915": 300}, "aumSources": {"159915": ["shares", "nav"]},
+            "monthlyAum": ["159915"],
+        })
 
 
 class ExposureTest(unittest.TestCase):
