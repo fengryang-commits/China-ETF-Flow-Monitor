@@ -136,7 +136,8 @@ function setCapFunds() {
   scope.replaceChildren(new Option("监测的 " + monitored.length + " 只合计", "monitored"));
   if (index.source) scope.add(new Option("全部境内被动 ETF（" + index.funds.length + " 只）", "all"));
   for (const fund of index.funds) scope.add(new Option(fund.code + " · " + fund.manager, fund.code));
-  scope.value = index.name === signalGroup || !index.source ? "monitored" : "all";
+  scope.value = "monitored";
+  by("cap-metric").value = index.name === signalGroup ? "ratio" : "aum";
 }
 
 async function selectCapRange(range) {
@@ -163,6 +164,8 @@ function renderCapComparison() {
   const indexId = by("cap-index").value;
   const index = capIndexes[indexId];
   const selected = by("cap-selection").value;
+  const metric = by("cap-metric").value;
+  const showAum = metric === "aum";
   const codes = selected === "monitored" ? groupFunds(data, index.name)
     : selected === "all" ? index.funds.map(fund => fund.code) : [selected];
   const rosterCutoff = selected === "all" && index.catalogChanged
@@ -173,34 +176,36 @@ function renderCapComparison() {
     series = archivedCapHistory(comparisonHistory[indexId], codes, selected, data.days[start]).concat(series);
     series = series.slice(historyStart(series.map(row => row.day), series.length - 1, capRange));
   }
-  const covered = series.filter(row => row.ratio != null);
+  const covered = series.filter(row => row[metric] != null);
   const capPercent = value => value.toFixed(indexId === "000688" ? 2 : 3) + "%";
   const capName = index.name === signalGroup ? "沪深 300" : index.name === "科创50" ? "科创 50" : index.name;
-  by("cap-title").textContent = capName + " ETF 规模占比 × 指数点位";
+  const metricName = showAum ? "规模" : "占比";
+  by("cap-title").textContent = capName + " ETF " + (showAum ? "规模" : "规模占比") + " × 指数点位";
   by("cap-index-label").textContent = "左轴 · " + capName + " 收盘点位";
+  by("cap-metric-label").textContent = showAum ? "右轴 · ETF 规模（亿元）" : "右轴 · ETF 规模占成分股总市值（%）";
   by("cap-window").textContent = series[0].day + " 至 " + series.at(-1).day;
   let coverage = covered.length
-    ? "占比覆盖 " + covered.length + " / " + series.length + " 个交易日 · 最新可算 " + covered.at(-1).day
-    : "所选区间没有可计算占比的同日 ETF 规模和成分股总市值";
+    ? metricName + "覆盖 " + covered.length + " / " + series.length + " 个交易日 · 最新可算 " + covered.at(-1).day
+    : showAum ? "所选区间没有齐备的当日 ETF 规模" : "所选区间没有可计算占比的同日 ETF 规模和成分股总市值";
   if (Number(capRange) > 12 && covered.length) coverage += " · 最早可算 " + covered[0].day;
-  if (covered.length < series.length) {
+  if (!showAum && covered.length < series.length) {
     coverage += " · 成分股总市值 " + series.filter(row => row.totalCap != null).length + " / " + series.length + " 日";
   }
-  if (series.some(row => row.monthEnd && row.ratio != null)) coverage += " · 早期占比为已核验的月末观测";
+  if (covered.some(row => row.monthEnd)) coverage += " · 早期" + metricName + "为已核验的月末观测";
   if (selected === "all") coverage += rosterCutoff ? " · 跟踪基金清单有变动，待核对" : " · 清单核对至 "
     + (index.checkedAt?.slice(0, 10) ?? data.comparison.asOf);
   by("cap-coverage").textContent = coverage;
   const observations = by("cap-observations");
-  observations.hidden = !covered.length || covered.length > 5 || covered.length === series.length;
+  observations.hidden = showAum || !covered.length || covered.length > 5 || covered.length === series.length;
   observations.textContent = observations.hidden ? "" : "区间内已核验占比 · "
     + covered.map(row => row.day + " " + capPercent(row.ratio)).join(" · ");
   drawCapComparison(by("cap-chart"), series, row => {
     by("cap-tip").textContent = row.day + " · 指数 " + (row.close == null ? "—" : format(row.close) + " 点")
-      + " · ETF 规模占比 " + (row.ratio == null ? "—" : capPercent(row.ratio))
       + " · ETF 规模 " + (row.aum == null ? "—" : format(yi(row.aum)) + " 亿元")
-      + " · 成分股总市值 " + (row.totalCap == null ? "—" : format(row.totalCap / 1e12) + " 万亿元")
+      + (!showAum || row.ratio != null ? " · ETF 规模占比 " + (row.ratio == null ? "—" : capPercent(row.ratio)) : "")
+      + (!showAum || row.totalCap != null ? " · 成分股总市值 " + (row.totalCap == null ? "—" : format(row.totalCap / 1e12) + " 万亿元") : "")
       + (codes.length > 1 && row.expected ? " · ETF 覆盖 " + row.count + " / " + row.expected + " 只" : "")
-      + (row.monthEnd && row.ratio != null ? " · 月末观测" : "");
+      + (row.monthEnd && row[metric] != null ? " · 月末观测" : "");
     const links = [];
     const capUrl = row.capUrl ?? (row.capSource && data.sources[row.capSource[0]]);
     const indexUrl = row.indexUrl ?? (row.indexSource && data.sources[row.indexSource[0]]);
@@ -209,7 +214,7 @@ function renderCapComparison() {
     if (indexUrl) links.push(link("当日指数来源", indexUrl));
     if (index.source) links.push(link("跟踪 ETF 清单来源", index.source));
     by("cap-sources").replaceChildren(...links);
-  });
+  }, {showAum});
 }
 
 function periodStats(codes, start, selectedPeriod) {
@@ -637,6 +642,7 @@ async function start() {
     setCapFunds();
     capIndex.addEventListener("change", () => { setCapFunds(); renderCapComparison(); });
     by("cap-selection").addEventListener("change", renderCapComparison);
+    by("cap-metric").addEventListener("change", renderCapComparison);
     segments("cap-range", data.hasComparisonHistory ? capHistoryLabels : historyLabels, capRange, selectCapRange);
     by("table-details").addEventListener("click", event => {
       const expanded = by("daily-table").classList.toggle("expanded");

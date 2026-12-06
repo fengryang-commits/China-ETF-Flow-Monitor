@@ -63,6 +63,7 @@ test("compares same-date ETF AUM with constituent total cap and preserves gaps",
       "2": [[0, 0, 99, 200], [null, null, 200, null], [2, 2, 180, 200]]}};
   const group = etfCapHistory(input, ["1", "2"], 0, 2);
   assert.deepEqual(group.map(row => row.close), [100, 102, 101]);
+  assert.deepEqual(group.map(row => row.aum), [300, null, 400]);
   assert.deepEqual(group.map(row => row.ratio), [3, null, null]);
   assert.deepEqual(group[0].capSource, [0]);
   assert.deepEqual(etfCapHistory(input, ["1"], 0, 2).map(row => row.ratio), [1, .9, null]);
@@ -86,8 +87,10 @@ test("counts only listed ETF members and leaves an incomplete all-ETF window emp
 test("monthly observations can support monitored ETFs while requiring a complete census for all ETFs", () => {
   const archive = {source: "index", quotes: [["2022-12-30", 3800], ["2023-01-03", 3810], ["2023-01-04", 3820]],
     snapshots: {"2022-12-30": {cap: 10000, source: "report", monthEnd: true, aums: {"1": 350, "2": 150}},
+      "2023-01-03": {members: ["1", "2"], aums: {"1": 300, "2": 150}},
       "2023-01-04": {cap: 10000, source: "report", members: ["1", "2", "3"], aums: {"1": 350, "2": 150, "3": 50}}}};
   const before = "2023-01-05";
+  assert.deepEqual(archivedCapHistory(archive, ["1", "2"], "monitored", before).map(row => row.aum), [500, 450, 500]);
   assert.deepEqual(archivedCapHistory(archive, ["1", "2"], "monitored", before).map(row => row.ratio), [5, null, 5]);
   assert.deepEqual(archivedCapHistory(archive, ["1", "2"], "all", before).map(row => row.ratio), [null, null, 5.5]);
   assert.equal(archivedCapHistory(archive, ["1"], "single", "2023-01-04").length, 2);

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from monitor import database
 from monitor.build import retain_published_caps
+from monitor.comparison_history import build_history
 from monitor.exposure import calculate
 from monitor.export import convert, estimate
 from monitor.sources import normalize_shares
@@ -99,6 +100,24 @@ class ObservationsTest(unittest.TestCase):
         self.assertEqual(snapshot["sources"], ["quote-source", "cap-source"])
         self.assertEqual(snapshot["indexMarketCaps"]["399006"], [[740000, [1, "retrieved", None]], None])
         self.assertFalse(retain_published_caps(old, snapshot))
+
+    def test_archives_etf_scale_independently_of_constituent_market_cap(self):
+        days = ["2026-12-03", "2026-12-04"]
+        snapshot = {"days": days, "latest": 1, "sources": ["cap-source"],
+                    "quotes": {code: [[2400, None], [2300, None]] for code in ("000300", "399006", "000688")},
+                    "indexMarketCaps": {"399006": [None, [700000, [0, "retrieved", None]]]},
+                    "comparison": {"indexes": {"399006": {"funds": [{"code": "159915"}]}}},
+                    "flows": {"159915": [[None, None, None, 1500], [None, None, None, 1600]]}}
+        archive = build_history(snapshot)
+        records = archive["399006"]["snapshots"]
+        self.assertEqual(records[days[0]], {"aums": {"159915": 1500}, "members": ["159915"]})
+        self.assertEqual(records[days[1]]["cap"], 700000)
+        snapshot["days"], snapshot["latest"] = days[1:], 0
+        snapshot["quotes"] = {code: rows[1:] for code, rows in snapshot["quotes"].items()}
+        snapshot["flows"]["159915"] = snapshot["flows"]["159915"][1:]
+        snapshot["indexMarketCaps"] = {}
+        retained = build_history(snapshot, {"comparisonHistory": archive})
+        self.assertEqual(retained["399006"]["snapshots"], records)
 
 
 class ExposureTest(unittest.TestCase):

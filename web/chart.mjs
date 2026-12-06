@@ -118,17 +118,19 @@ export function drawHistory(host, series, onInspect, {showShares = false, bands 
   inspectChart(host, svg, series, onInspect, {width, left, right, top: 15, bottom: 263, initialPoint});
 }
 
-export function drawCapComparison(host, series, onInspect) {
+export function drawCapComparison(host, series, onInspect, {showAum = false} = {}) {
   const width = Math.max(246, host.clientWidth);
-  const left = 49, right = width - 53, top = 17, bottom = 210;
+  const left = 49, right = width - (showAum ? 64 : 53), top = 17, bottom = 210;
   const svg = svgNode("svg", {viewBox: `0 0 ${width} ${bottom + 31}`, height: bottom + 31, "aria-hidden": "true"});
   const step = (right - left) / series.length;
   const x = i => left + (i + .5) * step;
   const close = series.map(row => row.close);
-  const ratio = series.map(row => row.ratio);
+  const metric = series.map(row => showAum ? (row.aum == null ? null : row.aum / 1e8) : row.ratio);
+  const rightFormat = showAum ? value => value.toLocaleString("zh-CN", {maximumFractionDigits: 2})
+    : value => value.toFixed(2) + "%";
   for (const [points, rightAxis, color, format] of [
     [close, false, "#234e68", value => Math.round(value).toLocaleString("zh-CN")],
-    [ratio, true, palette.gain, value => value.toFixed(2) + "%"],
+    [metric, true, palette.gain, rightFormat],
   ]) {
     if (points.every(value => value == null)) continue;
     const s = scale(points, top, bottom, false, rightAxis ? .05 : 1);
