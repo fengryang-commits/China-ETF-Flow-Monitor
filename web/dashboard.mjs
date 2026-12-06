@@ -1,7 +1,7 @@
 import {DAY_MS, active, alignedReturn, archivedCapHistory, completeWindow, contrarianSubscription, etfCapHistory, exposure, flowSignalEvents,
   flowSignalWindows, groupFunds, historyStart, periodStart, shareHistory, signalGroup, signalLookback,
   signalPercentile, sumFlows} from "./model.mjs";
-import {drawCapComparison, drawHistory} from "./chart.mjs";
+import {drawCapComparison, drawHistory} from "./chart.mjs?v=2";
 import {additionAnnouncements, holderFund, holderLimits, reportedHolders} from "./holder-evidence.mjs";
 
 const by = id => document.getElementById(id);
