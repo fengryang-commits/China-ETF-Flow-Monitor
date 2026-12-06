@@ -174,6 +174,7 @@ function renderCapComparison() {
     series = series.slice(historyStart(series.map(row => row.day), series.length - 1, capRange));
   }
   const covered = series.filter(row => row.ratio != null);
+  const capPercent = value => value.toFixed(indexId === "000688" ? 2 : 3) + "%";
   const capName = index.name === signalGroup ? "沪深 300" : index.name === "科创50" ? "科创 50" : index.name;
   by("cap-title").textContent = capName + " ETF 规模占比 × 指数点位";
   by("cap-index-label").textContent = "左轴 · " + capName + " 收盘点位";
@@ -189,9 +190,13 @@ function renderCapComparison() {
   if (selected === "all") coverage += rosterCutoff ? " · 跟踪基金清单有变动，待核对" : " · 清单核对至 "
     + (index.checkedAt?.slice(0, 10) ?? data.comparison.asOf);
   by("cap-coverage").textContent = coverage;
+  const observations = by("cap-observations");
+  observations.hidden = !covered.length || covered.length > 5 || covered.length === series.length;
+  observations.textContent = observations.hidden ? "" : "区间内已核验占比 · "
+    + covered.map(row => row.day + " " + capPercent(row.ratio)).join(" · ");
   drawCapComparison(by("cap-chart"), series, row => {
     by("cap-tip").textContent = row.day + " · 指数 " + (row.close == null ? "—" : format(row.close) + " 点")
-      + " · ETF 规模占比 " + (row.ratio == null ? "—" : row.ratio.toFixed(indexId === "000688" ? 2 : 3) + "%")
+      + " · ETF 规模占比 " + (row.ratio == null ? "—" : capPercent(row.ratio))
       + " · ETF 规模 " + (row.aum == null ? "—" : format(yi(row.aum)) + " 亿元")
       + " · 成分股总市值 " + (row.totalCap == null ? "—" : format(row.totalCap / 1e12) + " 万亿元")
       + (codes.length > 1 && row.expected ? " · ETF 覆盖 " + row.count + " / " + row.expected + " 只" : "")
