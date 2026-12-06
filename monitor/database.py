@@ -8,6 +8,10 @@ CREATE TABLE IF NOT EXISTS quotes(
     day TEXT, code TEXT, close REAL NOT NULL,
     source TEXT NOT NULL, retrieved_at TEXT NOT NULL, published_at TEXT,
     PRIMARY KEY(day, code));
+CREATE TABLE IF NOT EXISTS index_caps(
+    day TEXT, code TEXT, total_cny INTEGER NOT NULL, report_close REAL NOT NULL,
+    source TEXT NOT NULL, retrieved_at TEXT NOT NULL, published_at TEXT,
+    PRIMARY KEY(day, code));
 CREATE TABLE IF NOT EXISTS shares(
     day TEXT, code TEXT, units INTEGER NOT NULL,
     source TEXT NOT NULL, retrieved_at TEXT NOT NULL, published_at TEXT,
@@ -26,7 +30,8 @@ CREATE TABLE IF NOT EXISTS weight_sets(
     PRIMARY KEY(fund_code, kind, as_of));
 """
 
-FEEDS = {"quotes": ["close"], "shares": ["units"], "nav": ["nav", "event"]}
+FEEDS = {"quotes": ["close"], "shares": ["units"], "nav": ["nav", "event"],
+         "index_caps": ["total_cny", "report_close"]}
 
 
 def connect(path):

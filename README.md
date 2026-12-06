@@ -41,13 +41,16 @@ A real, working website with same-date verified flow/return comparisons for the 
 
 首页的「沪深 300 ETF · 5 日净申赎强度」同时显示金额、占期初规模比例、同期指数涨跌及其余基金的合计。异常以当前窗口开始前的最近 120 个完整 5 日窗口的绝对强度第 95 百分位判定。同向重叠窗口合并，历史图标出异常区间和 510300 持仓披露的可核验截至日。
 
+「ETF 对照」将沪深 300 收盘点位与所选 ETF 的规模占成分股总市值比例画在同一时间轴上。可选监测的四只合计或单只。分母取中证指数官方日报的「总市值」，核对报告日期和指数收盘，口径为人民币亿元。份额、净值或日报缺失时占比留空。[日报样例](https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/researches/files/zh_CN/csiindexdailyreport20261204.pdf#page=2)
+
 ```bash
+python3 -m pip install -r requirements.txt
 python3 -m monitor.update
 python3 -m monitor.build --check
 python3 -m http.server 8000 --directory dist
 ```
 
-Python 3.11+，依赖标准库。更新将观测、查询审计和修订保存在 `state/observations.sqlite`，输出经校验的 `dist/market.json`。构建将页面摘要与按日期读取的敞口估算分开，以减少首屏下载。浏览器打开 <http://localhost:8000>。首次回填约 390 个自然日，受上游速率和访问地区影响。命令支持 `--start`、`--end`、`--db`、`--refresh-all` 和 `--export-only`。
+Python 3.11+，使用 pypdf 解析中证指数日报。更新将观测、查询审计和修订保存在 `state/observations.sqlite`，输出经校验的 `dist/market.json`。构建将页面摘要与按日期读取的敞口估算分开，以减少首屏下载。浏览器打开 <http://localhost:8000>。首次回填约 390 个自然日，受上游速率和访问地区影响。命令支持 `--start`、`--end`、`--db`、`--refresh-all` 和 `--export-only`。
 
 ```bash
 python3 -m unittest discover -s tests

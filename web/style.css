@@ -111,6 +111,9 @@ footer{padding:.4rem 0 1.3rem;color:var(--muted);font-size:.87rem}
 .key.watch,.key.evidence{width:.62rem;height:.62rem;transform:rotate(45deg);border-radius:1px}
 .key.watch{background:#946609}
 .key.evidence{background:#775096}
+.key.cap-index,.key.cap-ratio{height:2px}
+.key.cap-index{background:#234e68}
+.key.cap-ratio{background:var(--positive)}
 .signal-metrics,.signal-events{display:grid;gap:.7rem}
 .signal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .signal-metrics .metric{background:var(--soft)}
@@ -137,5 +140,5 @@ footer{padding:.4rem 0 1.3rem;color:var(--muted);font-size:.87rem}
   #daily-table .daily-name{font-size:.82rem}
   .daily-meta{flex-wrap:wrap;gap:.08em .32em;font-size:.76rem}
   .daily-meta .watch-label{font-size:.75rem}
-  .masthead nav{gap:.36rem}
+  .masthead nav{gap:.28rem .45rem;flex-wrap:wrap;justify-content:flex-end;padding-block:.4rem}
 }

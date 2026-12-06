@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import database, sources, weights
+from . import database, market_caps, sources, weights
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKET_ZONE = ZoneInfo("Asia/Shanghai")
@@ -85,6 +85,21 @@ def collect(db, start, end, *, refresh_all=False):
                 nav_jobs.append((f"{code}/{lo}/{hi}", sources.nav_history,
                                  (code, requested[0], requested[-1])))
     run_feed(db, "nav", nav_jobs, run_at)
+
+    closes = {row["day"]: row["close"] for row in db.execute(
+        "SELECT day, close FROM quotes WHERE code=? AND day BETWEEN ? AND ?",
+        (market_caps.INDEX, start, end),
+    )}
+    stored_caps = {row["day"]: row["report_close"] for row in db.execute(
+        "SELECT day, report_close FROM index_caps WHERE code=?", (market_caps.INDEX,),
+    )}
+    seeds = [row for row in market_caps.seed_rows()
+             if row[0] not in stored_caps and closes.get(row[0]) == row[3]]
+    database.store(db, "index_caps", seeds)
+    stored_caps.update((row[0], row[3]) for row in seeds)
+    cap_jobs = [(day, market_caps.report, (day, closes[day])) for day in sessions
+                if day in closes and (refresh_all or stored_caps.get(day) != closes[day])]
+    run_feed(db, "index_caps", cap_jobs, run_at, workers=3)
     return sessions
 
 

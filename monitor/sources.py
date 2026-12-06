@@ -38,7 +38,7 @@ def number(value):
         return None
 
 
-def fetch(url, referer, **params):
+def fetch_bytes(url, referer, **params):
     if params:
         url += "?" + urlencode(params)
     request = Request(url, headers={
@@ -49,13 +49,18 @@ def fetch(url, referer, **params):
     for attempt in range(4):
         try:
             with urlopen(request, timeout=12) as response:
-                return response.read().decode("utf-8-sig"), url, utc_now()
+                return response.read(), url, utc_now()
         except OSError as error:
             if getattr(error, "code", None) in {400, 401, 403, 404}:
                 raise
             if attempt == 3:
                 raise
             time.sleep(0.6 * 2 ** attempt)
+
+
+def fetch(url, referer, **params):
+    raw, source, stamp = fetch_bytes(url, referer, **params)
+    return raw.decode("utf-8-sig"), source, stamp
 
 
 def payload(url, referer, **params):

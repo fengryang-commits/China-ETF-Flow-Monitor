@@ -8,6 +8,7 @@
 | [深交所基金专区](https://fund.szse.cn/) | `ShowReport` 的 `fund_jjgm` 分页区间报告，`size_date` 与 `current_size` 分别是日期和万份。采集 3 只深市基金，每个日期窗口最长 85 个自然日。验证过分页和含空格基金代码。未实测十年边界。 |
 | [天天基金历史净值](https://fundf10.eastmoney.com/jjlsjz_510300.html) | `f10/lsjz` 每页实际为 20 条，按净值日 `FSRQ` 和未复权单位净值 `DWJZ` 采集，记录分红或折算事件字段。只使用单位净值，遇份额单位可能变化且无已确认比例时停止计算。 |
 | [中证指数](https://www.csindex.com.cn/) 和 [国证指数](https://www.cnindex.com.cn/module/index-detail.html?act_menu=1&indexCode=399006) | 中证官网历史收盘提供 8 条指数，采用沪深300共同交易日。国证官网历史行情提供深证成指与创业板指，其收盘与腾讯证券的抽样值在报价精度内相符。若国证请求失败，按顺序尝试腾讯证券与新浪财经，并保留来源。 |
+| [沪深 300 市场日报](https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/researches/files/zh_CN/csiindexdailyreport20261204.pdf#page=2) | 读取 `000300` 行的成分股总市值，单位为人民币亿元。逐日核验报告封面日期与官网历史收盘。用于估算监测 ETF 的规模占比。初始观测与采集时间见 `data/csi300-market-caps.csv`，后续在交易日更新中采集。 |
 | [基金定期报告](https://fundf10.eastmoney.com/jjgg_510300_3.html) | 使用天天基金转录的真实报告持仓和行业配置，按相同报告期与公告日期连接。核验 14 只基金的 196 个股票/行业权重快照。报告从披露后首个交易日起用于估算，避免前视。行业按披露一级分类代码，个股按交易所后缀和六位代码合并。 |
 | 同口径市场规模 | 沪深市场统计的范围和估算口径不统一。未确认每日全市场及每个指数的同口径规模分母，保持空值。 |
 

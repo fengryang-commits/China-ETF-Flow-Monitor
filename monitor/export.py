@@ -51,7 +51,7 @@ def active(fund, day):
 
 def convert(db, funds, start, end):
     records = {name: {(row["day"], row["code"]): row for row in db.execute(f"SELECT * FROM {name}")}
-               for name in ("shares", "nav", "quotes")}
+               for name in ("shares", "nav", "quotes", "index_caps")}
     all_days = trading_sessions(db, end)
     if len(all_days) < 2:
         raise RuntimeError("need at least two verified adjacent sessions")
@@ -73,6 +73,7 @@ def convert(db, funds, start, end):
     flows = {fund["code"]: [] for fund in funds}
     share_levels = {code: [] for code in flows}
     quotes = {code: [] for code in INDEXES.values()}
+    caps = []
     for i, day in enumerate(days, first):
         previous = all_days[i - 1]
         for fund in funds:
@@ -96,6 +97,9 @@ def convert(db, funds, start, end):
             row = records["quotes"].get((day, code))
             close = row["close"] if row and isfinite(row["close"]) and row["close"] > 0 else None
             quotes[code].append([close, provenance(row)])
+        cap = records["index_caps"].get((day, "000300"))
+        caps.append([cap["total_cny"], provenance(cap)]
+                    if cap and cap["report_close"] == quotes["000300"][-1][0] else None)
     baselines = {}
     for code in INDEXES.values():
         row = records["quotes"].get((all_days[first - 1], code))
@@ -122,6 +126,7 @@ def convert(db, funds, start, end):
         "latestIndex": len(days) - 1, "days": days, "previousDate": all_days[first - 1],
         "funds": funds, "groups": GROUPS, "indexes": INDEXES, "sources": list(sources),
         "flows": flows, "shareLevels": share_levels, "quotes": quotes, "baseline": baselines,
+        "indexMarketCaps": {"000300": caps},
         "exposure": calculate(days, flows, funds, weights, GROUPS),
         "denominators": {}, "method": FLOW_METHOD, "coverage": dict(coverage),
     }

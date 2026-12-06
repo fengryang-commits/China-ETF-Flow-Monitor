@@ -32,6 +32,16 @@ function pathFor(points, x, y, breaks) {
   }).join(" ");
 }
 
+function addLine(svg, points, x, y, stroke, gaps) {
+  svg.append(svgNode("path", {d: pathFor(points, x, y, gaps), fill: "none", stroke, "stroke-width": 2}));
+  points.forEach((value, i) => {
+    if (value == null) return;
+    const joinsPrevious = points[i - 1] != null && !gaps?.[i];
+    const joinsNext = points[i + 1] != null && !gaps?.[i + 1];
+    if (!joinsPrevious && !joinsNext) svg.append(svgNode("circle", {cx: x(i), cy: y(value), r: 3, fill: stroke}));
+  });
+}
+
 export function drawHistory(host, series, onInspect, {showShares = false, bands = [], initialPoint} = {}) {
   const width = Math.max(246, host.clientWidth);
   const left = 44, right = width - 34;
@@ -88,15 +98,7 @@ export function drawHistory(host, series, onInspect, {showShares = false, bands 
   }
   for (const [points, transform, stroke, gaps] of [[mainLine, mainScale, palette.line, breaks],
     [index, indexScale, "#234e68"]]) {
-    svg.append(svgNode("path", {d: pathFor(points, x, transform.y, gaps), fill: "none", stroke, "stroke-width": 2}));
-    points.forEach((value, i) => {
-      if (value == null) return;
-      const joinsPrevious = points[i - 1] != null && !gaps?.[i];
-      const joinsNext = points[i + 1] != null && !gaps?.[i + 1];
-      if (!joinsPrevious && !joinsNext) {
-        svg.append(svgNode("circle", {cx: x(i), cy: transform.y(value), r: 3, fill: stroke}));
-      }
-    });
+    addLine(svg, points, x, transform.y, stroke, gaps);
   }
   series.forEach((row, i) => {
     if (row.holderEvidence) {
@@ -112,13 +114,45 @@ export function drawHistory(host, series, onInspect, {showShares = false, bands 
         transform: "rotate(45 " + x(i) + " " + y + ")"}));
     }
   });
+
+  inspectChart(host, svg, series, onInspect, {width, left, right, top: 15, bottom: 263, initialPoint});
+}
+
+export function drawCapComparison(host, series, onInspect) {
+  const width = Math.max(246, host.clientWidth);
+  const left = 49, right = width - 53, top = 17, bottom = 210;
+  const svg = svgNode("svg", {viewBox: `0 0 ${width} ${bottom + 31}`, height: bottom + 31, "aria-hidden": "true"});
+  const step = (right - left) / series.length;
+  const x = i => left + (i + .5) * step;
+  const close = series.map(row => row.close);
+  const ratio = series.map(row => row.ratio);
+  for (const [points, rightAxis, color, format] of [
+    [close, false, "#234e68", value => Math.round(value).toLocaleString("zh-CN")],
+    [ratio, true, palette.gain, value => value.toFixed(2) + "%"],
+  ]) {
+    if (points.every(value => value == null)) continue;
+    const s = scale(points, top, bottom, false);
+    for (const fraction of [0, .25, .5, .75, 1]) {
+      const value = s.min + (s.max - s.min) * fraction, y = s.y(value);
+      if (!rightAxis) svg.append(svgNode("line", {x1: left, y1: y, x2: right, y2: y, stroke: palette.grid}));
+      svg.append(svgNode("text", {x: rightAxis ? right + 6 : left - 6, y: y + 4,
+        "text-anchor": rightAxis ? "start" : "end", style: "fill:" + color}, format(value)));
+    }
+    addLine(svg, points, x, s.y, color);
+  }
+  inspectChart(host, svg, series, onInspect, {width, left, right, top, bottom});
+}
+
+function inspectChart(host, svg, series, onInspect, {width, left, right, top, bottom, initialPoint}) {
+  const unit = (right - left) / series.length;
+  const x = i => left + unit * (i + .5);
   const ticks = Math.min(series.length, width < 500 ? 3 : 5);
   for (let j = 0; j < ticks; j++) {
     const i = ticks === 1 ? 0 : Math.round(j * (series.length - 1) / (ticks - 1));
     const tickX = Math.min(right + 7, Math.max(left - 4, x(i)));
-    label(tickX, 286, series[i].day.slice(5), {"text-anchor": "middle"});
+    svg.append(svgNode("text", {x: tickX, y: bottom + 23, "text-anchor": "middle"}, series[i].day.slice(5)));
   }
-  const marker = svgNode("line", {y1: 15, y2: 263, stroke: palette.axis, "stroke-dasharray": "4 3"});
+  const marker = svgNode("line", {y1: top, y2: bottom, stroke: palette.axis, "stroke-dasharray": "4 3"});
   svg.append(marker);
   let selected;
   const inspect = i => {

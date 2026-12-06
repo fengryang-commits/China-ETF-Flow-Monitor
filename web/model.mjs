@@ -53,6 +53,21 @@ export const signalLookback = 120;
 export const signalPercentile = 95;
 const signalDays = 5;
 
+export function etfCapHistory(data, codes, start, end) {
+  const indexId = data.groups[signalGroup];
+  const caps = data.indexMarketCaps?.[indexId];
+  return data.days.slice(start, end + 1).map((day, offset) => {
+    const i = start + offset;
+    const [close, indexSource] = data.quotes[indexId][i];
+    const [totalCap, capSource] = caps?.[i] ?? [];
+    const aums = codes.map(code => data.flows[code][i][3]).filter(value => value > 0);
+    const aum = codes.length && aums.length === codes.length
+      ? aums.reduce((sum, value) => sum + value, 0) : null;
+    return {day, close, aum, totalCap, capSource, indexSource,
+      ratio: aum != null && totalCap > 0 ? 100 * aum / totalCap : null};
+  });
+}
+
 export function flowSignalWindows(data) {
   const codes = groupFunds(data, signalGroup);
   const peers = data.funds.filter(fund => fund.group !== signalGroup).map(fund => fund.code);

@@ -7,6 +7,7 @@ import shutil
 from datetime import date
 from pathlib import Path
 
+from .market_caps import INDEX, report_url
 from .update import ROOT, universe
 
 
@@ -40,6 +41,17 @@ def validate(path):
     for periods in data["exposure"]["ranks"].values():
         if any(len(series) != len(days) for series in periods.values()):
             raise ValueError("exposure series not aligned to trading calendar")
+    for code, series in data.get("indexMarketCaps", {}).items():
+        if code != INDEX or len(series) != len(days):
+            raise ValueError("index market caps not aligned to the trading calendar")
+        for i, value in enumerate(series):
+            if value is None:
+                continue
+            amount, source = value
+            if (type(amount) is not int or amount <= 0 or amount % 100_000_000
+                    or not data["quotes"][code][i][0]
+                    or not source or data["sources"][source[0]] != report_url(days[i])):
+                raise ValueError("invalid total market capitalization or missing dated report")
     return data
 
 
@@ -47,6 +59,9 @@ def fingerprint(data):
     content = {k: v for k, v in data.items() if k not in {"builtAt", "checkedAt", "sources", "publicationStatus"}}
     content["flows"] = {code: [r[:5] for r in rows] for code, rows in data["flows"].items()}
     content["quotes"] = {code: [r[0] for r in rows] for code, rows in data["quotes"].items()}
+    if "indexMarketCaps" in data:
+        content["indexMarketCaps"] = {code: [row[0] if row else None for row in rows]
+                                       for code, rows in data["indexMarketCaps"].items()}
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 

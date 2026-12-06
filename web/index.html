@@ -13,7 +13,7 @@
   <header class="masthead">
     <div class="wrap header-inner">
       <a class="brand" href="./"><span aria-hidden="true">▥</span> A股 ETF 监测</a>
-      <nav aria-label="页面导航"><a href="#signals">异动</a><a href="#flows">流向</a><a href="#funds">ETF 日表</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
+      <nav aria-label="页面导航"><a href="#signals">异动</a><a href="#flows">流向</a><a href="#funds">ETF 日表</a><a href="#etf-index">ETF 对照</a><a href="#history">历史</a><a href="#exposure">敞口</a><a href="#sources">数据口径</a></nav>
     </div>
   </header>
   <main id="main" class="wrap">
@@ -73,6 +73,21 @@
           </tr></thead><tbody id="fund-table"></tbody></table>
         </div>
         <p class="subtle note"><strong class="watch-label">逆势申购</strong> 表示当日份额增加、跟踪指数下跌。正数为估算净申购，负数为估算净赎回。持有人身份以公开披露为准。</p>
+      </section>
+      <section class="panel" id="etf-index" aria-labelledby="cap-title">
+        <div class="panel-top">
+          <div><h2 id="cap-title">沪深 300 ETF 规模占比 × 指数点位</h2><p id="cap-window" class="subtle"></p></div>
+          <div class="controls">
+            <select id="cap-selection" aria-label="选择沪深 300 ETF"></select>
+            <div id="cap-range" class="segments" aria-label="ETF 规模占比图表区间"></div>
+          </div>
+        </div>
+        <div class="chart-label"><span><i class="key cap-index"></i>左轴 · 沪深 300 收盘点位</span><span><i class="key cap-ratio"></i>右轴 · ETF 规模占成分股总市值（%）</span></div>
+        <p id="cap-tip" class="chart-tip"></p>
+        <div id="cap-chart" class="chart" tabindex="0" aria-label="ETF 占比与指数双轴图，按左右方向键查看数据"></div>
+        <p id="cap-coverage" class="subtle note"></p>
+        <p class="subtle note">占比＝所选 ETF 的同日场内总份额 × 单位净值所得规模（多只时加总）÷ 沪深 300 成分股总市值。占比会随份额、净值及成分股市值变化。</p>
+        <p id="cap-sources" class="source-links"></p>
       </section>
       <section class="panel" id="history" aria-labelledby="history-title">
         <div class="panel-top">

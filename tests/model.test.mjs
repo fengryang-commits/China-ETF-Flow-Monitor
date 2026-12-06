@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {alignedReturn, completeWindow, contrarianSubscription, flowSignalEvents, flowSignalWindows, historyStart,
+import {alignedReturn, completeWindow, contrarianSubscription, etfCapHistory, flowSignalEvents, flowSignalWindows, historyStart,
   periodStart, shareHistory, signalGroup, sumFlows} from "../web/model.mjs";
 
 const data = {
@@ -54,6 +54,18 @@ test("flags only a verified share increase on a down index day", () => {
   assert.equal(contrarianSubscription(0, -1, "estimated"), false);
   assert.equal(contrarianSubscription(1, 0, "estimated"), false);
   assert.equal(contrarianSubscription(1, -1, "unverified_share_conversion"), false);
+});
+
+test("compares same-date ETF AUM with constituent total cap and preserves gaps", () => {
+  const input = {...data, groups: {[signalGroup]: "index"},
+    indexMarketCaps: {index: [[10000, [0]], [20000, [1]], null]},
+    flows: {"1": [[0, 0, 99, 100], [null, null, 100, 180], [2, 2, 180, 200]],
+      "2": [[0, 0, 99, 200], [null, null, 200, null], [2, 2, 180, 200]]}};
+  const group = etfCapHistory(input, ["1", "2"], 0, 2);
+  assert.deepEqual(group.map(row => row.close), [100, 102, 101]);
+  assert.deepEqual(group.map(row => row.ratio), [3, null, null]);
+  assert.deepEqual(group[0].capSource, [0]);
+  assert.deepEqual(etfCapHistory(input, ["1"], 0, 2).map(row => row.ratio), [1, .9, null]);
 });
 
 test("5-day strength compares only complete windows ending before its start", () => {

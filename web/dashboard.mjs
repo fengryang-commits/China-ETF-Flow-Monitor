@@ -1,7 +1,7 @@
-import {DAY_MS, active, alignedReturn, completeWindow, contrarianSubscription, exposure, flowSignalEvents,
+import {DAY_MS, active, alignedReturn, completeWindow, contrarianSubscription, etfCapHistory, exposure, flowSignalEvents,
   flowSignalWindows, groupFunds, historyStart, periodStart, shareHistory, signalGroup, signalLookback,
   signalPercentile, sumFlows} from "./model.mjs";
-import {drawHistory} from "./chart.mjs";
+import {drawCapComparison, drawHistory} from "./chart.mjs";
 import {additionAnnouncements, holderFund, holderLimits, reportedHolders} from "./holder-evidence.mjs";
 
 const by = id => document.getElementById(id);
@@ -23,6 +23,7 @@ const exposureCache = new Map();
 let requestedExposure = 0;
 let data, end, group = signalGroup, selected = group, period = "1", range = "1", historyMode = "flow";
 let signalWindows, signalEvents, openSignalHistory;
+let capRange = "12";
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -124,6 +125,28 @@ function renderSignals() {
     return card;
   });
   by("signal-events").replaceChildren(...(events.length ? events : [node("p", "subtle", "截至该交易日，暂无可标记的异常区间。") ]));
+}
+
+function renderCapComparison() {
+  const code = by("cap-selection").value;
+  const codes = code === "all" ? groupFunds(data, signalGroup) : [code];
+  const start = historyStart(data.days, end, capRange);
+  const series = etfCapHistory(data, codes, start, end);
+  const covered = series.filter(row => row.ratio != null);
+  by("cap-window").textContent = daysLabel(start, end);
+  by("cap-coverage").textContent = covered.length
+    ? "占比覆盖 " + covered.length + " / " + series.length + " 个交易日 · 最新可算 " + covered.at(-1).day
+    : "所选区间没有可计算占比的同日 ETF 规模和成分股总市值。";
+  drawCapComparison(by("cap-chart"), series, row => {
+    by("cap-tip").textContent = row.day + " · 指数 " + (row.close == null ? "—" : format(row.close) + " 点")
+      + " · ETF 规模占比 " + (row.ratio == null ? "—" : row.ratio.toFixed(3) + "%")
+      + " · ETF 规模 " + (row.aum == null ? "—" : format(yi(row.aum)) + " 亿元")
+      + " · 成分股总市值 " + (row.totalCap == null ? "—" : format(row.totalCap / 1e12) + " 万亿元");
+    const links = [];
+    if (row.capSource) links.push(link("当日成分股总市值 · 中证指数日报", data.sources[row.capSource[0]] + "#page=2"));
+    if (row.indexSource) links.push(link("当日指数来源", data.sources[row.indexSource[0]]));
+    by("cap-sources").replaceChildren(...links);
+  });
 }
 
 function periodStats(codes, start, selectedPeriod) {
@@ -499,6 +522,7 @@ function render() {
   overview();
   renderSignals();
   renderFlows();
+  renderCapComparison();
   renderHistory();
   renderExposure();
   renderTable();
@@ -540,6 +564,12 @@ async function start() {
     });
     by("sort").addEventListener("change", renderFlows);
     by("fund-sort").addEventListener("change", renderTable);
+    const capSelection = by("cap-selection");
+    const capFunds = data.funds.filter(fund => fund.group === signalGroup);
+    capSelection.add(new Option("监测的 " + capFunds.length + " 只合计", "all"));
+    for (const fund of capFunds) capSelection.add(new Option(fund.code + " · " + fund.manager, fund.code));
+    capSelection.addEventListener("change", renderCapComparison);
+    segments("cap-range", historyLabels, capRange, key => { capRange = key; renderCapComparison(); });
     by("table-details").addEventListener("click", event => {
       const expanded = by("daily-table").classList.toggle("expanded");
       event.currentTarget.setAttribute("aria-expanded", String(expanded));
@@ -586,11 +616,15 @@ async function start() {
       link("新浪财经", "https://finance.sina.com.cn/"));
     by("dashboard").hidden = false;
     render();
-    let measured = by("history-chart").clientWidth;
-    new ResizeObserver(() => {
-      const width = by("history-chart").clientWidth;
-      if (width !== measured) { measured = width; renderHistory(); }
-    }).observe(by("history-chart"));
+    if (location.hash === "#etf-index") by("etf-index").scrollIntoView({behavior: "instant"});
+    for (const [id, redraw] of [["history-chart", renderHistory], ["cap-chart", renderCapComparison]]) {
+      const chart = by(id);
+      let measured = chart.clientWidth;
+      new ResizeObserver(() => {
+        const width = chart.clientWidth;
+        if (width !== measured) { measured = width; redraw(); }
+      }).observe(chart);
+    }
   } catch (error) {
     by("dashboard").hidden = true;
     by("status").textContent = "数据未载入";
