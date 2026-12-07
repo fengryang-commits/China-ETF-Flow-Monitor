@@ -8,9 +8,9 @@ from datetime import date
 from math import isfinite
 from pathlib import Path
 
-from .comparison import configuration
+from .comparison import configuration, seed_aums
 from .comparison_history import build_history
-from .market_caps import valid_source
+from .market_caps import reconstructed_rows, valid_source
 from .update import ROOT, universe
 
 
@@ -125,6 +125,33 @@ def retain_published_caps(previous, current):
     return merged
 
 
+def fill_reconstructed_caps(data, observations):
+    """Fill dated gaps after checking official levels and preserving published observations."""
+    days = data["days"]
+    positions = {day: i for i, day in enumerate(days[:data["latest"] + 1])}
+    caps = data.setdefault("indexMarketCaps", {})
+    sources = {url: i for i, url in enumerate(data["sources"])}
+    for day, code, value, close, url, verified in observations:
+        i = positions.get(day)
+        if i is None or data["quotes"][code][i][0] != close:
+            continue
+        series = caps.setdefault(code, [None] * len(days))
+        if series[i] is not None:
+            continue
+        if url not in sources:
+            sources[url] = len(data["sources"])
+            data["sources"].append(url)
+        series[i] = [value, [sources[url], verified, None]]
+
+
+def fill_comparison_aums(data, observations):
+    """Use verified archived sizes to fill gaps in the published comparison catalog."""
+    for code, series in data.get("comparison", {}).get("aum", {}).items():
+        for i, day in enumerate(data["days"][:data["latest"] + 1]):
+            if series[i] is None and (day, code) in observations:
+                series[i] = observations[day, code]
+
+
 def split_for_viewer(data, dist):
     metadata = data.copy()
     exposure = metadata.pop("exposure")
@@ -165,6 +192,8 @@ def main():
             retain_published_caps(previous, data)
         if args.stale:
             data["publicationStatus"] = "delayed"
+        fill_reconstructed_caps(data, reconstructed_rows())
+        fill_comparison_aums(data, seed_aums())
         data["comparisonHistory"] = build_history(data, previous)
         (args.dist / "market.json").write_text(
             json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",

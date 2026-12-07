@@ -14,6 +14,10 @@ REPORT_ROOT = ("https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads
                "researches/files/zh_CN/csiindexdailyreport")
 SEED = Path(__file__).resolve().parents[1] / "data/csi300-market-caps.csv"
 OTHER_SEED = SEED.with_name("index-cap-snapshots.csv")
+RECONSTRUCTED_SEED = SEED.with_name("index-cap-reconstructed.csv")
+RECONSTRUCTED_INDEXES = {"399006", "000688"}
+RECONSTRUCTED_SOURCE = ("https://github.com/fengryang-commits/China-ETF-Flow-Monitor/blob/main/"
+                        "SOURCES.md#成分股总市值重建")
 CNI_ROOT = "https://www.cnindex.com.cn/"
 CNI_SNAPSHOT = CNI_ROOT + "index/indexList"
 SSE_FOCUS = "COMMON_SSE_SJ_SZZS_ZDZSJYBBXXX"
@@ -72,9 +76,27 @@ def seed_rows():
             for row in csv.DictReader(stream):
                 yield (row["date"], row["index"], int(row["total_cap_cny"]),
                        float(row["close"]), row["source"], row["retrieved_at"])
+    yield from reconstructed_rows()
+
+
+def reconstructed_rows():
+    if not RECONSTRUCTED_SEED.is_file():
+        return
+    with RECONSTRUCTED_SEED.open(newline="", encoding="utf-8") as stream:
+        seen = set()
+        for row in csv.DictReader(stream):
+            day, index = row["date"], row["index"]
+            value, close = int(row["total_cap_cny"]), float(row["close"])
+            if ((day, index) in seen or index not in RECONSTRUCTED_INDEXES
+                    or date.fromisoformat(day).isoformat() != day or value <= 0 or not close > 0):
+                raise ValueError(f"invalid reconstructed capitalization for {index} on {day}")
+            seen.add((day, index))
+            yield day, index, value, close, RECONSTRUCTED_SOURCE, row["verified_at"]
 
 
 def valid_source(index, day, url):
+    if index in RECONSTRUCTED_INDEXES and url == RECONSTRUCTED_SOURCE:
+        return True
     if index == INDEX:
         return url == report_url(day)
     if index == "399006":

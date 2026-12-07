@@ -137,7 +137,7 @@ function setCapFunds() {
   if (index.source) scope.add(new Option("全部境内被动 ETF（" + index.funds.length + " 只）", "all"));
   for (const fund of index.funds) scope.add(new Option(fund.code + " · " + fund.manager, fund.code));
   scope.value = "monitored";
-  by("cap-metric").value = index.name === signalGroup ? "ratio" : "aum";
+  by("cap-metric").value = "ratio";
 }
 
 async function selectCapRange(range) {
@@ -146,7 +146,7 @@ async function selectCapRange(range) {
   if (!(Number(range) > 12) || comparisonHistory || historyRequest) return;
   by("cap-coverage").textContent += " · 正在读取长周期历史";
   try {
-    historyRequest = fetch("./comparison-history.json?v=3", {cache: "no-cache"}).then(response => {
+    historyRequest = fetch("./comparison-history.json?v=4", {cache: "no-cache"}).then(response => {
       if (!response.ok) throw new Error("comparison archive " + response.status);
       return response.json();
     });
@@ -177,6 +177,8 @@ function renderCapComparison() {
     series = series.slice(historyStart(series.map(row => row.day), series.length - 1, capRange));
   }
   const covered = series.filter(row => row[metric] != null);
+  const capUrl = row => row.capUrl ?? (row.capSource && data.sources[row.capSource[0]]);
+  const reconstructedCap = row => capUrl(row)?.endsWith("#成分股总市值重建");
   const monthly = row => showAum ? row.aumMonthly : row.monthEnd;
   const capPercent = value => value.toFixed(indexId === "000688" ? 2 : 3) + "%";
   const capName = index.name === signalGroup ? "沪深 300" : index.name === "科创50" ? "科创 50" : index.name;
@@ -193,6 +195,7 @@ function renderCapComparison() {
     coverage += " · 成分股总市值 " + series.filter(row => row.totalCap != null).length + " / " + series.length + " 日";
   }
   if (covered.some(monthly)) coverage += showAum ? " · 虚线连接历史月度观测" : " · 早期部分为月末观测";
+  if (!showAum && covered.some(reconstructedCap)) coverage += " · 部分市值按当日成分股汇总";
   if (selected === "all") coverage += rosterCutoff ? " · 跟踪基金清单有变动，待核对" : " · 清单核对至 "
     + (index.checkedAt?.slice(0, 10) ?? data.comparison.asOf);
   by("cap-coverage").textContent = coverage;
@@ -205,12 +208,13 @@ function renderCapComparison() {
       + " · ETF 规模 " + (row.aum == null ? "—" : format(yi(row.aum)) + " 亿元")
       + (!showAum || row.ratio != null ? " · ETF 规模占比 " + (row.ratio == null ? "—" : capPercent(row.ratio)) : "")
       + (!showAum || row.totalCap != null ? " · 成分股总市值 " + (row.totalCap == null ? "—" : format(row.totalCap / 1e12) + " 万亿元") : "")
+      + (reconstructedCap(row) ? "（逐股汇总）" : "")
       + (codes.length > 1 && row.expected ? " · ETF 覆盖 " + row.count + " / " + row.expected + " 只" : "")
       + (monthly(row) && row[metric] != null ? (showAum ? " · 月度归档观测" : " · 月末观测") : "");
     const links = [];
-    const capUrl = row.capUrl ?? (row.capSource && data.sources[row.capSource[0]]);
+    const capSourceUrl = capUrl(row);
     const indexUrl = row.indexUrl ?? (row.indexSource && data.sources[row.indexSource[0]]);
-    if (capUrl) links.push(link("当日成分股总市值", capUrl +
+    if (capSourceUrl) links.push(link("当日成分股总市值", capSourceUrl +
       (index.name === signalGroup ? "#page=2" : "")));
     if (indexUrl) links.push(link("当日指数来源", indexUrl));
     const shareUrls = new Set();

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from monitor import database
-from monitor.build import retain_published_caps
+from monitor.build import fill_comparison_aums, fill_reconstructed_caps, retain_published_caps
 from monitor.comparison_history import build_history
 from monitor.exposure import calculate
 from monitor.export import convert, estimate
@@ -102,6 +102,24 @@ class ObservationsTest(unittest.TestCase):
         self.assertEqual(snapshot["sources"], ["quote-source", "cap-source"])
         self.assertEqual(snapshot["indexMarketCaps"]["399006"], [[740000, [1, "retrieved", None]], None])
         self.assertFalse(retain_published_caps(old, snapshot))
+
+    def test_fill_reconstructed_calendars_preserves_official_caps_and_checks_the_date(self):
+        days = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]
+        data = {"days": days, "latest": 2, "sources": ["official"],
+                "quotes": {"399006": [[2470], [2480], [2460], [2354]]},
+                "indexMarketCaps": {"399006": [None, [730000, [0, "official", None]], None, None]}}
+        observations = [(day, "399006", 700000, level, "reconstruction", "verified")
+                        for day, level in zip(days, [2470, 2480, 2461, 2354])]
+        fill_reconstructed_caps(data, observations)
+        self.assertEqual(data["sources"], ["official", "reconstruction"])
+        self.assertEqual(data["indexMarketCaps"]["399006"],
+                         [[700000, [1, "verified", None]], [730000, [0, "official", None]], None, None])
+
+    def test_comparison_archive_fills_only_missing_sizes_in_the_published_range(self):
+        days = ["2026-12-01", "2026-12-02", "2026-12-03"]
+        data = {"days": days, "latest": 1, "comparison": {"aum": {"159205": [None, 500, None]}}}
+        fill_comparison_aums(data, {(day, "159205"): 400 for day in days})
+        self.assertEqual(data["comparison"]["aum"]["159205"], [400, 500, None])
 
     def test_archives_etf_scale_independently_of_constituent_market_cap(self):
         days = ["2026-12-03", "2026-12-04"]

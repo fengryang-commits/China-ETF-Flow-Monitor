@@ -3,6 +3,7 @@
 import csv
 import gzip
 import json
+from math import isfinite
 from pathlib import Path
 
 from .sources import payload, run_jobs
@@ -15,11 +16,18 @@ def configuration():
 
 
 def seed_aums():
-    path = ROOT / "comparison-aum.csv.gz"
-    if not path.exists():
-        return {}
-    with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
-        return {(row["date"], row["code"]): float(row["aum_cny"]) for row in csv.DictReader(stream)}
+    values = {}
+    for name in ("comparison-aum.csv.gz", "comparison-aum-backfill.csv.gz"):
+        path = ROOT / name
+        if not path.is_file():
+            continue
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as stream:
+            for row in csv.DictReader(stream):
+                amount = float(row["aum_cny"])
+                if not isfinite(amount) or amount <= 0:
+                    raise ValueError(f"invalid archived ETF scale for {row['code']} on {row['date']}")
+                values[row["date"], row["code"]] = amount
+    return values
 
 
 def catalog_codes(index, source):

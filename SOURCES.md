@@ -15,6 +15,16 @@
 | [基金定期报告](https://fundf10.eastmoney.com/jjgg_510300_3.html) | 使用天天基金转录的真实报告持仓和行业配置，按相同报告期与公告日期连接。核验 14 只基金的 196 个股票/行业权重快照。报告从披露后首个交易日起用于估算，避免前视。行业按披露一级分类代码，个股按交易所后缀和六位代码合并。 |
 | 同口径市场规模 | 沪深市场统计的范围和估算口径不统一。未确认每日全市场及每个指数的同口径规模分母，保持空值。 |
 
+## 成分股总市值重建
+
+创业板指和科创 50 的占比回填覆盖 2025-12-04 至 2026-12-04，各 243 个交易日。创业板样本取官方国证调样文件中的纳入及留任成员，调样记录的结束日仍采用当期名单。科创 50 以 2026-12-04 中证官方名单为起点，按上交所公告逐次还原四次季度调整，收盘后调样从下一交易日开始生效。[创业板官方调样文件](https://www.cnindex.com.cn/sample-detail/download-adjustment?indexcode=399006) · [科创 50 官方名单](https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/file/autofile/cons/000688cons.xls)
+
+科创 50 调样附件按生效时间依次为 2025-12-15、2026-03-16、2026-06-15、2026-09-14。倒推只使用公告列出的调入和调出名单。逐日要求全部 50 或 100 只实际样本均有数据。[2025 年 12 月](https://www.sse.com.cn/market/sseindex/diclosure/c/c_20251128_10800153.shtml) · [2026 年 3 月](https://www.sse.com.cn/market/sseindex/diclosure/c/c_20260227_10810439.shtml) · [2026 年 6 月](https://www.sse.com.cn/market/sseindex/diclosure/c/c_20260529_10820183.shtml) · [2026 年 9 月](https://www.sse.com.cn/market/sseindex/diclosure/c/c_20260828_10830242.shtml)
+
+重建值为当日成分证券未复权收盘价乘境内总股数之和。逐股收盘价和当日总股本取东方财富个股估值历史 `RPT_VALUEANALYSIS_DET`。以已生效的 `RPT_F10_EH_EQUITY` 股本记录扣除境外及非 A 股份，存托凭证使用境内计价单位。逐日只保留合计市值、核验时间及同日官方指数收盘点位。独立核对中，创业板指在 2026-11-30 与国证样本市值合计相差约 0.0004%，在 12-04 与官方快照相差约 0.04%。科创 50 在 2026-11-30 和 12-04 与现有官方快照分别相差约 0.43% 和 0.09%。可用官方总值优先，483 个其余观测保存在 `data/index-cap-reconstructed.csv`。[东方财富个股估值](https://data.eastmoney.com/gzfx/detail/300750.html) · [股本结构示例](https://emweb.securities.eastmoney.com/PC_HSF10/CapitalStockStructure/PageAjax?code=SH688981) · [国证样本市值文件](https://www.cnindex.com.cn/sample-detail/download-history?indexcode=399006)
+
+为使「全部境内被动 ETF」也覆盖这一年，另补录创业板九只 ETF 合计 481 个规模缺口。每笔由深交所场内份额和同日未复权单位净值计算，估算及逐笔来源保存在 `data/comparison-aum-backfill.csv.gz`。[深交所基金专区](https://fund.szse.cn/) · [单位净值历史](https://fundf10.eastmoney.com/jjlsjz_159205.html)
+
 ## 监测 ETF 历史规模
 
 七只监测 ETF 的规模用交易所场内份额乘同日未复权单位净值。沪市历史按月取样，保留上市日。深市使用可获取的日频份额，早期月报份额对应的日期以月内倒数第二个交易日单位净值逐条核对。归档保存每笔规模估算、采集时间、份额和净值来源。虚线上每个观测点对应一个实际有数据的交易日。[上交所 ETF 历史规模](https://www.sse.com.cn/assortment/fund/list/etfinfo/scale/) · [深交所 ETF 统计月报样例](https://www.szse.cn/market/periodical/documents/P020180328477577679027.html) · [深交所基金专区](https://fund.szse.cn/) · [单位净值历史](https://fundf10.eastmoney.com/jjlsjz_159915.html)
