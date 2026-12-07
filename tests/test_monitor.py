@@ -9,7 +9,7 @@ from monitor.build import fill_comparison_aums, fill_reconstructed_caps, retain_
 from monitor.comparison_history import build_history
 from monitor.exposure import calculate
 from monitor.export import convert, estimate
-from monitor.sources import normalize_shares
+from monitor.sources import SZSE, SZSE_MARKET, normalize_shares, szse_shares
 from monitor.update import universe
 
 
@@ -24,6 +24,18 @@ class ObservationsTest(unittest.TestCase):
         row["size"] = "-"
         self.assertEqual(normalize_shares([row], ("date", "code", "size"), source, "ts",
                                          day, day, {"159919"}), [])
+
+    def test_latest_szse_retry_uses_a_fresh_request_and_official_alternate(self):
+        day = "2026-12-07"
+        meta = {"catalogid": "fund_jjgm", "pageno": 1, "pagecount": 1}
+        rows = [{"size_date": day, "fund_code": "159915 ", "current_size": "123.45"}]
+        replies = [([{"metadata": meta, "data": []}], SZSE, "time"),
+                   ([{"metadata": meta, "data": rows}], SZSE_MARKET, "time")]
+        with patch("monitor.sources.payload", side_effect=replies) as request:
+            self.assertEqual(szse_shares("159915", day, day, fresh=True),
+                             [(day, "159915", 1234500, SZSE_MARKET, "time")])
+        self.assertEqual([call.args[0] for call in request.call_args_list], [SZSE, SZSE_MARKET])
+        self.assertTrue(all(call.kwargs["random"] > 0 for call in request.call_args_list))
 
     def test_adjacent_nav_for_unchanged_and_changed_shares(self):
         close = {"nav": 4.40, "event": ""}

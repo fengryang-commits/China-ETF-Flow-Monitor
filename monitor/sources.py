@@ -140,15 +140,19 @@ def normalize_shares(rows, fields, source, stamp, start, end, codes):
     return observations
 
 
-def szse_shares(code, start, end):
+def szse_shares(code, start, end, fresh=False):
     page = 1
     observations = []
     while True:
         params = {"SHOWTYPE": "JSON", "CATALOGID": "fund_jjgm", "TABKEY": "tab1",
                   "txtDm": code, "txtStart": start, "txtEnd": end, "PAGENO": page}
+        if fresh:
+            params["random"] = int(time.time() * 1000)
         try:
             data, source, stamp = payload(SZSE, "https://fund.szse.cn/", **params)
-        except (OSError, ValueError):
+            if fresh and not data[0]["data"]:
+                raise ValueError("SZSE fund portal returned no observations on retry")
+        except (OSError, ValueError, IndexError, KeyError, TypeError):
             data, source, stamp = payload(SZSE_MARKET, "https://www.szse.cn/", **params)
         report = data[0]
         meta = report["metadata"]

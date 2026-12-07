@@ -82,7 +82,7 @@ def collect(db, start, end, *, refresh_all=False):
     run_feed(db, "shares", szse_jobs, run_at, workers=2)
     latest_day = sessions[-1]
     observed_latest = {row["code"] for row in db.execute("SELECT code FROM shares WHERE day=?", (latest_day,))}
-    retry = [(f"{code}/{latest_day}", sources.szse_shares, (code, latest_day, latest_day))
+    retry = [(f"{code}/{latest_day}", sources.szse_shares, (code, latest_day, latest_day, True))
              for code in sorted(szse_codes - observed_latest) if latest_day >= funds[code].get("listed_on", "")]
     run_feed(db, "shares", retry, run_at, workers=3)
 
