@@ -137,7 +137,6 @@ function setCapFunds() {
   if (index.source) scope.add(new Option("全部境内被动 ETF（" + index.funds.length + " 只）", "all"));
   for (const fund of index.funds) scope.add(new Option(fund.code + " · " + fund.manager, fund.code));
   scope.value = "monitored";
-  by("cap-metric").value = "ratio";
 }
 
 async function selectCapRange(range) {
